@@ -16,6 +16,8 @@ Do in order. Stop at the first failure and send the text of the error.
 12. **YouTube access:** run `.venv\Scripts\python.exe tools\yt_check.py` (add a video link of your own as an argument if you like) and keep `yt-check.txt`. Then Settings, YouTube access, choose Automatic, press Test; expect a green line. Make clips from a YouTube link that has captions: `data\logs\viralcut.log` must show `youtube.captions.used`.
 13. **Extension sign-in (Chrome/Edge):** load `extension/` again (version 0.2.0), open its popup, tick the YouTube box, allow. In ViralCut, Settings, YouTube access: pick Automatic, Save; the line "Sign-in from the browser extension: received ..." must appear. Press Test. `data\logs\viralcut.log` must show `youtube.cookies.received` (never a value). Then Forget removes it.
 14. **Logs:** press Find models / Find working models and check `pool.discover.models` and `ai.models` list everything the service offers. Make clips from a video and press "Transcript and AI log" on its row.
-15. **Eval (optional):** follow `docs/EVAL.md` with 3 to 5 videos you picked by hand.
+15. **Clip editor:** open a clip, change Caption style: within a second or two a picture appears with the new style and a "Back to the clip" link. Tick "all the other clips" and press Save and re-make: every clip changes. Press Settings on a video row before Make clips: style, layout, quality, part of the video are there.
+16. **Captions on a repeat:** make clips from the same YouTube link twice; the second time `youtube.captions.cached` is in the log. A Hindi link with blocked captions stops with a plain message.
+17. **Eval (optional):** follow `docs/EVAL.md` with 3 to 5 videos you picked by hand.
 
 Known not built: Hindi/Urdu speech model (S6d), yt-dlp nightly updater (S1b), AI candidate pre-scoring.

@@ -74,6 +74,8 @@ def main() -> int:
                 ("YouTube bot check: opt-in browser sign-in", ["tests/test_ytaccess.py"]),
                 ("model lists in the log and suggested models", ["tests/test_modelhint.py"]),
                 ("download a video's transcript and AI log", ["tests/test_tracezip.py"]),
+                ("clip editor: preview before saving, one style for all clips", ["tests/test_preview.py"]),
+                ("YouTube captions: wait on 429, remember, refuse unreadable languages", ["tests/test_captions429.py"]),
                 ("the pack tool (split into small zips, join and check)", ["tests/test_claude_pack.py"]),
                 ("finding a Python that fits and building the virtual environment", ["tests/test_pyenv.py"]),
                 ("the fork's licence, names, version file and update source", ["tests/test_fork.py"])]

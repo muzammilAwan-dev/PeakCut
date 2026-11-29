@@ -445,9 +445,8 @@ def undo_clip(jid, cid) -> bool:
     return True
 
 
-def request_render(jid, cid, changes: dict):
-    job = _jobs[jid]
-    clip = next(c for c in job["clips"] if c["id"] == cid)
+def _changed(clip, changes: dict) -> dict:
+    """The clip as it would be after these edits (checked, nothing saved)."""
     new = dict(clip)
     for k in ("start", "end"):
         if k in changes:
@@ -466,10 +465,52 @@ def request_render(jid, cid, changes: dict):
         new["style"] = DEFAULTS["style"]
     if new.get("layout") not in render.layouts():
         new["layout"] = DEFAULTS["layout"]
+    return new
+
+
+def request_render(jid, cid, changes: dict):
+    job = _jobs[jid]
+    clip = next(c for c in job["clips"] if c["id"] == cid)
+    new = _changed(clip, changes)
     _keep_previous(job, clip)
     clip.update(new, status="queued")
     save(job)
     _q.put(("clip", jid, cid))
+
+
+def request_restyle(jid, style, layout, except_cid=None):
+    """The same caption style and layout on every clip of this video that is not busy. Returns how many were queued."""
+    job = _jobs[jid]
+    n = 0
+    for c in list(job["clips"]):
+        if c["id"] == except_cid or c.get("status") not in ("done", "error"):
+            continue
+        if (c.get("style"), c.get("layout")) == (style, layout):
+            continue
+        request_render(jid, c["id"], {"style": style, "layout": layout})
+        n += 1
+    return n
+
+
+def preview_clip(jid, cid, changes: dict) -> bytes:
+    """A still picture of one clip with edits that have not been saved: for the preview beside the dropdowns."""
+    job = _jobs[jid]
+    clip = next(c for c in job["clips"] if c["id"] == cid)
+    new = _changed(clip, changes)
+    d = Path(job["dir"])
+    off = clip.get("src_offset", 0.0)
+    src = Path(clip["src"]) if clip.get("src") else Path(job["source_path"])
+    if not src.is_file():
+        raise ValueError("The video file for this clip is not there any more.")
+    pool_words = clip.get("fixed_words") or []
+    if not any(new["start"] - 1 <= w["s"] <= new["end"] + 1 for w in pool_words):
+        f = d / "words.json"
+        pool_words = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else []
+    raw = [w for w in pool_words if new["start"] - 1 <= w["s"] <= new["end"] + 1]
+    local = dict(new, start=new["start"] - off, end=new["end"] - off, hook=roman.to_roman(new.get("hook") or ""))
+    near = [dict(w, s=w["s"] - off, e=w["e"] - off) for w in roman.words(raw)]
+    cw, ch = clip.get("w") or job["width"], clip.get("h") or job["height"]
+    return render.preview_frame(src, local, near, cw, ch)
 
 
 def _height(job) -> int:
@@ -595,6 +636,15 @@ def _english_part(job, clip):
             en = []
         f.write_text(json.dumps(en), encoding="utf-8")       # asked once per video, refused or not
     return [w for w in en if clip["start"] - 0.5 <= w["s"] <= clip["end"] + 0.5]
+
+
+def plan_blocks(lo, hi, span, instant: bool):
+    """How the video is taken in. Our own speech model writes a long video 10 minutes at a time, so the first clips can start
+    while the rest is still being written. When the whole transcript is there at once (YouTube's captions) there is nothing to wait
+    for: it is one block, and the AI reads it in overlapping 15-minute windows and the best moments of the WHOLE video are kept,
+    instead of the best one or two of every 10 minutes."""
+    step = BLOCK * 16000 if span > PROGRESSIVE_FROM and not instant else hi - lo
+    return [(x, min(hi, x + step)) for x in range(lo, hi, step)] or [(lo, hi)]
 
 
 LONG_VIDEO = 40 * 60   # above this, fetch only the pieces that become clips
@@ -742,16 +792,19 @@ def _run_job(job):
     cpus = os.cpu_count() or 4
     renders = ThreadPoolExecutor(max(2, min(6, cpus // 4)))  # more clips made at once on a bigger machine (8 cores: 2)
     futures = []
-    step = BLOCK * 16000 if span > PROGRESSIVE_FROM else hi - lo
-    blocks = [(x, min(hi, x + step)) for x in range(lo, hi, step)] or [(lo, hi)]
+    blocks = plan_blocks(lo, hi, span, instant=False)
     words, tokens, model = [], 0, None
     done_blocks = 0
     yt = None
     if src["type"] == "url" and config.YT_TRANSCRIPT and media.is_youtube(src["url"]):
         try:
             yt = media.youtube_words(src["url"], lambda w: _covers(w, lo / 16000, hi / 16000))
+        except media.CaptionsUnavailable:
+            raise                                  # a language our own speech model cannot read: say so, do not make clips from nonsense
         except Exception:  # noqa: BLE001 - no transcript to borrow: ours is written as usual
             yt = None
+        if yt:
+            blocks = plan_blocks(lo, hi, span, instant=True)     # the whole transcript is here: the AI reads all of it, 15 minutes at a time
         job["transcript_from"] = f"youtube-{yt[2]}" if yt else "own"
         applog.log("job.transcript", job=str(job.get("id", ""))[:12], source=job["transcript_from"], language=yt[1] if yt else "", words=len(yt[0]) if yt else 0)
         job["lang"] = yt[1] if yt else ""          # the language spoken, when YouTube says (decides the captions)

@@ -602,6 +602,8 @@ dialog::backdrop{background:rgba(14,12,11,.42);animation:fadein .16s ease}
 .dlg-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:4px}
 .editor{display:grid;grid-template-columns:minmax(240px,340px) minmax(300px,450px);max-height:calc(100vh - 48px)}
 .editor .stage{background:#17110E;display:grid;place-items:center;position:relative;min-height:320px}
+.editor .stage .pvtag{position:absolute;left:10px;top:10px;background:rgba(23,17,14,.82);color:#fff;font-size:12px;padding:4px 9px;border-radius:99px}
+.editor .stage .pvtag button{all:unset;cursor:pointer;margin-left:8px;text-decoration:underline}
 .editor video,.editor .stage img{width:100%;max-height:calc(100vh - 48px);aspect-ratio:9/16;object-fit:contain;display:block}
 .editor .panel{padding:22px;overflow:auto;display:flex;flex-direction:column;gap:14px}
 .editor h3{font-size:13px;font-weight:600;color:var(--dim);margin-top:6px}
@@ -1431,7 +1433,7 @@ document.addEventListener("click", e => {
     p.querySelector("input[type=hidden]").dispatchEvent(new Event("change", {bubbles: true})); return; }
   if (!e.target.closest(".pick") || e.target.closest(".pick-new")) closePicks();
   const rs = e.target.closest("[data-rseg]");
-  if (rs) { const it = rowItem(rs.dataset.rseg); if (it) { (it.o ||= {})[rs.dataset.f] = rs.dataset.f === "draft" ? rs.dataset.v === "1" : rs.dataset.v; drawAtt(); } return; }
+  if (rs) { const it = rowItem(rs.dataset.rseg); if (it) { (it.o ||= {})[rs.dataset.f] = rs.dataset.f === "draft" ? rs.dataset.v === "1" : rs.dataset.f === "quality" ? Number(rs.dataset.v) : rs.dataset.v; drawAtt(); } return; }
   const sg = e.target.closest("[data-seg]");
   if (sg) { $("#" + sg.dataset.seg).value = sg.dataset.v;
     sg.parentElement.querySelectorAll("[data-seg]").forEach(b => b.setAttribute("aria-pressed", String(b === sg))); return; }
@@ -1496,6 +1498,10 @@ function rowSummary(it) {
   if (o.mode) b.push(MODE_NAME[o.mode]);
   if (o.max_clips) b.push(o.max_clips + (o.max_clips === 1 ? " clip" : " clips"));
   if (o.min_len || o.max_len) b.push(`${o.min_len ?? "…"}–${o.max_len ?? "…"} s`);
+  if (o.style) b.push((S.status.styles[o.style] || o.style) + " captions");
+  if (o.layout) b.push(LAYOUT_SHORT[o.layout] || S.status.layouts[o.layout] || o.layout);
+  if (o.quality) b.push(o.quality + "p");
+  if (o.range_start != null || o.range_end != null) b.push(`min ${o.range_start != null ? Math.round(o.range_start / 60) : 0}–${o.range_end != null ? Math.round(o.range_end / 60) : "end"}`);
   if (o.draft === false) b.push("full quality at once");
   return b.length ? `<span class="mini">Own settings: ${esc(b.join(" · "))}</span>` : "";
 }
@@ -1506,10 +1512,17 @@ function rowOptsHtml(it, kind) {
       <button type="button" data-rseg="${it.id}" data-f="mode" data-v="stream" aria-pressed="${cur === "stream"}">Game or stream<small>Craziest moments</small></button>
       <button type="button" data-rseg="${it.id}" data-f="mode" data-v="podcast" aria-pressed="${cur === "podcast"}">Podcast or talk<small>Most useful parts</small></button></div></div>
     <div class="nums"><label>How many clips${num("max_clips", $("#o_max")?.value || "6")}</label><label>Shortest (s)${num("min_len", $("#o_min")?.value || "15")}</label><label>Longest (s)${num("max_len", $("#o_maxlen")?.value || "60")}</label></div>
+    <div class="nums"><label>Caption style<select data-rsel="${it.id}" data-f="style"><option value="">Same as above</option>${opts(S.status.styles, o.style)}</select></label>
+      <label>Layout<select data-rsel="${it.id}" data-f="layout"><option value="">Same as above</option>${opts(S.status.layouts, o.layout)}</select></label></div>
+    <div><div class="ot">Final quality</div><div class="seg" role="group">
+      <button type="button" data-rseg="${it.id}" data-f="quality" data-v="720" aria-pressed="${(o.quality || $("#o_quality")?.value || "720") == 720}">720p<small>Fast</small></button>
+      <button type="button" data-rseg="${it.id}" data-f="quality" data-v="1080" aria-pressed="${(o.quality || $("#o_quality")?.value) == 1080}">1080p<small>Sharper, slower</small></button></div></div>
+    <div class="nums"><label>Only from minute<input type="number" min="0" data-rrange="${it.id}" data-f="range_start" value="${o.range_start != null ? Math.round(o.range_start / 60) : ""}" placeholder="start"></label>
+      <label>to minute<input type="number" min="0" data-rrange="${it.id}" data-f="range_end" value="${o.range_end != null ? Math.round(o.range_end / 60) : ""}" placeholder="end"></label></div>
     ${kind === "link" ? `<div><div class="ot">First look</div><div class="seg" role="group">
       <button type="button" data-rseg="${it.id}" data-f="draft" data-v="1" aria-pressed="${o.draft !== false}">Small first<small>Quick draft</small></button>
       <button type="button" data-rseg="${it.id}" data-f="draft" data-v="0" aria-pressed="${o.draft === false}">Full quality<small>Slower</small></button></div></div>` : ""}
-    <p class="hint">These settings are only for this video. Empty boxes use the settings above.</p></div>`;
+    <p class="hint">These settings are only for this video. Anything left empty uses the settings above.</p></div>`;
 }
 function rowHtml(A, {id, kind, thumb, len, title, sub, side, bar}) {
   const it = rowItem(id) || {id};
@@ -2232,6 +2245,8 @@ function drawClipDlg(full) {
         <h3>Post text</h3>
         <label class="f">Title<input data-f="title" value="${esc(c.title)}"></label>
         <label class="f">Description<textarea data-f="description" rows="2">${esc(c.description)}</textarea></label>
+        <p class="help" id="pvnote">Change the style, layout, big text or times and a picture of the result appears on the left in a moment. Press the button to make the video itself.</p>
+        <label class="ck"><input type="checkbox" id="restyleall">Use this caption style and layout on all the other clips of this video too</label>
         <button class="btn" data-act="remake">${ic("scissors")}Save and re-make clip</button>
         <h3>Post it</h3>
         <div id="dposts" class="row" style="gap:4px"></div>
@@ -2246,7 +2261,24 @@ function drawClipDlg(full) {
   D.sig = sig;
   put($("#dposts"), postPills(c));
 }
-$("#clipdlg").addEventListener("close", () => { $("#clipdlg").innerHTML = ""; D.jid = null; });
+let pvTimer = 0, pvSeq = 0;
+function clipEdits() { const b = {}; $$("#clipdlg [data-f]").forEach(i => b[i.dataset.f] = i.type === "number" ? Number(i.value) : i.value); return b; }
+function showPreview() {
+  const mine = ++pvSeq, jid = D.jid, cid = D.cid;
+  const st = $("#stage"); if (!st) return;
+  let tag = st.querySelector(".pvtag"); if (!tag) { tag = document.createElement("span"); tag.className = "pvtag"; st.append(tag); }
+  tag.textContent = "Drawing a preview…";
+  fetch(`/api/jobs/${jid}/clips/${encodeURIComponent(cid)}/preview`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(clipEdits())})
+    .then(async r => { if (!r.ok) { let m = "No preview"; try { m = (await r.json()).detail || m; } catch {} throw new Error(m); } return r.blob(); })
+    .then(blob => {
+      if (mine !== pvSeq || D.jid !== jid) return;
+      const old = st.querySelector("img.pv")?.src; if (old) URL.revokeObjectURL(old);
+      st.innerHTML = `<img class="pv" src="${URL.createObjectURL(blob)}" alt="Preview"><span class="pvtag">Preview of one moment. <button type="button" data-act="pvback">Back to the clip</button></span>`;
+    })
+    .catch(e => { if (mine === pvSeq) { const t = st.querySelector(".pvtag"); if (t) t.textContent = "No preview: " + e.message; } });
+}
+$("#clipdlg").addEventListener("input", e => { if (e.target.dataset?.f && ["hook", "style", "layout", "start", "end"].includes(e.target.dataset.f)) { clearTimeout(pvTimer); pvTimer = setTimeout(showPreview, 500); } });
+$("#clipdlg").addEventListener("close", () => { clearTimeout(pvTimer); pvSeq++; $("#clipdlg").innerHTML = ""; D.jid = null; });
 $("#clipdlg").addEventListener("click", e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 
 /* ============================================================ render + polling */
@@ -2303,6 +2335,13 @@ document.addEventListener("dragover", e => { const a = $(".composer"); if (a) { 
 document.addEventListener("dragleave", () => $(".composer")?.classList.remove("over"));
 document.addEventListener("drop", e => { const a = $(".composer"); if (a) { e.preventDefault(); a.classList.remove("over"); attach(e.dataTransfer.files); } });
 document.addEventListener("change", async e => {
+  if (e.target.dataset?.rsel || e.target.dataset?.rrange) {
+    const t = e.target, it = rowItem(t.dataset.rsel || t.dataset.rrange), f = t.dataset.f; if (!it) return;
+    it.o ||= {};
+    if (t.dataset.rsel) { if (t.value) it.o[f] = t.value; else delete it.o[f]; }
+    else if (t.value === "" || !isFinite(Number(t.value))) delete it.o[f]; else it.o[f] = Math.max(0, Math.round(Number(t.value))) * 60;
+    drawAtt(); return;
+  }
   if (e.target.dataset?.ro) {
     const it = rowItem(e.target.dataset.ro), f = e.target.dataset.f; if (!it) return;
     const v = e.target.value === "" ? null : Number(e.target.value); it.o ||= {};
@@ -2442,6 +2481,7 @@ document.addEventListener("click", async e => {
     if (a === "pickfile") return $("#file").click();
     if (a === "addmore") { const u = $("#url"); return u && !u.value ? (u.focus(), toast("Paste another link, or drop a file anywhere on the box.")) : $("#file").click(); }
     if (a === "closedlg") return $("#clipdlg").close();
+    if (a === "pvback") { pvSeq++; D.sig = ""; return drawClipDlg(false); }
     if (a === "openclip") return openClip(d.j, d.c);
     if (a === "newcreator") {
       const dlg = $("#formdlg");
@@ -2591,7 +2631,10 @@ document.addEventListener("click", async e => {
     }
     if (a === "remake") {
       const body = {}; $$("#clipdlg [data-f]").forEach(i => body[i.dataset.f] = i.type === "number" ? Number(i.value) : i.value);
-      await send(`/api/jobs/${D.jid}/clips/${D.cid}/render`, body); toast("Re-making the clip…", "ok"); return tick();
+      pvSeq++; await send(`/api/jobs/${D.jid}/clips/${D.cid}/render`, body);
+      let more = 0;
+      if ($("#restyleall")?.checked) { try { more = (await send(`/api/jobs/${D.jid}/restyle`, {style: body.style, layout: body.layout, except: D.cid})).queued; } catch (e) { toast(e.message, "bad"); } }
+      D.sig = ""; toast(more ? `Re-making this clip and ${more} more…` : "Re-making the clip…", "ok"); await tick(); return drawClipDlg(false);
     }
     if (a === "postnow" || a === "postqueue") {
       const accs = $$("#clipdlg [data-pacc]:checked").map(i => i.value);

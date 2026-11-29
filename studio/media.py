@@ -1,6 +1,7 @@
 """Getting video in: link download, probing, audio extraction, loudness."""
 import contextlib
 import functools
+import os
 import json
 import re
 import subprocess
@@ -165,6 +166,75 @@ def info(url: str) -> dict:
             "thumbnail": i.get("thumbnail") or "", "kind": i.get("_type") or "video"}
 
 
+class CaptionsUnavailable(RuntimeError):
+    """The video is spoken in a language ViralCut's own speech model cannot read, and YouTube's captions could not be had."""
+
+    def __init__(self, spoken: str, blocked: bool):
+        self.spoken, self.blocked = spoken, blocked
+        name = LANGUAGE_NAMES.get(spoken.split("-")[0].lower(), spoken)
+        super().__init__(
+            (f"YouTube is limiting caption downloads right now. This video is in {name}, which ViralCut's own speech model cannot read yet, "
+             "so it stops here instead of making clips from wrong words. Try again in a few minutes.") if blocked else
+            (f"This {name} video has no captions on YouTube, and ViralCut's own speech model reads English only for now, so it cannot make clips from it."))
+
+
+OWN_LANGS = ("en",)                     # languages ViralCut's own speech model can write
+LANGUAGE_NAMES = {"hi": "Hindi", "ur": "Urdu", "pa": "Punjabi", "bn": "Bengali", "ta": "Tamil", "te": "Telugu", "ar": "Arabic", "es": "Spanish",
+                  "fr": "French", "de": "German", "pt": "Portuguese", "ru": "Russian", "id": "Indonesian", "tr": "Turkish", "ja": "Japanese", "ko": "Korean"}
+SUBS_WAITS = (4, 12, 30)                # seconds to wait before each new try when YouTube answers "too many requests" for subtitles
+_sleep = time.sleep
+CAPTION_KEEP_DAYS = 30
+
+
+def _caption_cache(vid: str, kind: str, lang: str):
+    return config.DATA_DIR / "captions" / re.sub(r"[^\w.\-]", "_", f"{vid}.{kind}.{lang}.json")
+
+
+def _caption_get(vid, kind, lang):
+    f = _caption_cache(vid, kind, lang)
+    try:
+        if time.time() - f.stat().st_mtime < CAPTION_KEEP_DAYS * 86400:
+            import json
+            w = json.loads(f.read_text(encoding="utf-8"))
+            if isinstance(w, list) and w and all(isinstance(x, dict) and "w" in x and "s" in x for x in w[:5]):
+                return w
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def _caption_put(vid, kind, lang, words):
+    import json
+    f = _caption_cache(vid, kind, lang)
+    try:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_suffix(".tmp")
+        tmp.write_text(json.dumps(words), encoding="utf-8")
+        os.replace(tmp, f)
+        for old in f.parent.glob("*.json"):               # nothing stays longer than it is trusted
+            if time.time() - old.stat().st_mtime > 2 * CAPTION_KEEP_DAYS * 86400:
+                old.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def _download_track(ydl, track_url: str) -> bytes:
+    """One subtitle file. YouTube often answers 429 ("too many requests") for subtitles, which passes if we wait: try again after
+    a few seconds, a little longer each time, then give up and let the caller move on."""
+    last = None
+    for n, wait in enumerate((0,) + SUBS_WAITS):
+        if wait:
+            _sleep(wait)
+        try:
+            return ydl.urlopen(track_url).read(40_000_000)
+        except Exception as e:  # noqa: BLE001
+            last = e
+            if not re.search(r"429|too many|timed out|timeout|50[234]|connection", str(e), re.I) or n >= len(SUBS_WAITS):
+                break
+            applog.log("youtube.captions.retry", "warning", attempt=n + 1, why=str(e)[:120], next_wait_s=SUBS_WAITS[n])
+    raise last
+
+
 @_retry_with_sign_in
 def youtube_words(url: str, covers=None):
     """YouTube's own transcript of a video, word by word: ([{'w', 's', 'e'}, ...], language, kind), or None.
@@ -194,20 +264,32 @@ def youtube_words(url: str, covers=None):
             tries.append(("auto", key, auto[key]))
         applog.log("youtube.captions.found", spoken=spoken or "unknown", manual=",".join(sorted(manual)[:12]), auto=",".join(sorted(auto)[:6]),
                    will_try=",".join(f"{t[0]}:{t[1]}" for t in tries))
+        vid = str(i.get("id") or "")
+        failed = False
         for kind, k, formats in tries:
-            track = next((f for f in formats or [] if f.get("ext") == "json3" and f.get("url")), None)
-            if not track:
-                applog.log("youtube.captions.skip", "warning", kind=kind, lang=k, why="no json3 version offered")
-                continue
-            try:
-                words = _caption_words(json.loads(ydl.urlopen(track["url"]).read(40_000_000)))
-            except Exception as e:  # noqa: BLE001 - this kind would not download (often a 429 for subtitles): try the next
-                applog.log("youtube.captions.skip", "warning", kind=kind, lang=k, why=str(e)[:200])
-                continue
+            words = _caption_get(vid, kind, k) if vid else None
+            if words:
+                applog.log("youtube.captions.cached", kind=kind, lang=k, words=len(words))
+            else:
+                track = next((f for f in formats or [] if f.get("ext") == "json3" and f.get("url")), None)
+                if not track:
+                    applog.log("youtube.captions.skip", "warning", kind=kind, lang=k, why="no json3 version offered")
+                    continue
+                try:
+                    words = _caption_words(json.loads(_download_track(ydl, track["url"])))
+                except Exception as e:  # noqa: BLE001 - this kind would not download (often a 429 for subtitles): try the next
+                    failed = True
+                    applog.log("youtube.captions.skip", "warning", kind=kind, lang=k, why=str(e)[:200])
+                    continue
+                if words and vid:
+                    _caption_put(vid, kind, k, words)
             if words and (covers is None or covers(words)):
                 applog.log("youtube.captions.used", kind=kind, lang=k, words=len(words))
                 return words, k.replace("-orig", ""), kind
             applog.log("youtube.captions.skip", "info", kind=kind, lang=k, why="empty" if not words else "does not cover the video")
+        if base and base not in OWN_LANGS:         # our own speech model would only make nonsense of this language
+            applog.log("youtube.captions.unavailable", "warning", spoken=spoken, blocked=failed)
+            raise CaptionsUnavailable(spoken, failed)
     return None
 
 

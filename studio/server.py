@@ -948,6 +948,38 @@ def rerender(jid: str, cid: str, body: dict = Body(...)):
     return jobs.public(job)
 
 
+@app.post("/api/jobs/{jid}/clips/{cid}/preview")
+def clip_preview(jid: str, cid: str, body: dict = Body(default={})):
+    """A still picture of the clip with edits not yet saved (style, layout, big text, start, end)."""
+    job = _job_or_404(jid)
+    if not any(c["id"] == cid for c in job["clips"]):
+        raise HTTPException(404, "No such clip")
+    _throttle("preview:" + ctx.uid(), 240, 600, "That's a lot of previews. Wait a minute.")
+    try:
+        img = jobs.preview_clip(jid, cid, body)
+    except (ValueError, TypeError) as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:  # noqa: BLE001
+        applog.error("clip.preview.failed", e, job=jid[:12], clip=cid)
+        raise HTTPException(500, safe.friendly(e, 200))
+    return Response(img, media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
+
+
+@app.post("/api/jobs/{jid}/restyle")
+def restyle_all(jid: str, body: dict = Body(...)):
+    """Give every other finished clip of this video the same caption style and layout."""
+    job = _job_or_404(jid)
+    if job["status"] in ("queued", "running"):
+        raise HTTPException(409, "This video is still being made. Try again when it has finished.")
+    _throttle("render:" + ctx.uid(), 20, 600, "That's a lot of re-makes in a short time. Wait a few minutes.")
+    style, layout = str(body.get("style", "")), str(body.get("layout", ""))
+    if style not in render.STYLES or layout not in render.layouts():
+        raise HTTPException(400, "Pick a caption style and a layout from the lists.")
+    n = jobs.request_restyle(jid, style, layout, str(body.get("except") or "") or None)
+    ctx.bump()
+    return {"queued": n}
+
+
 @app.post("/api/jobs/{jid}/clips/{cid}/undo")
 def undo_clip(jid: str, cid: str):
     job = _job_or_404(jid)

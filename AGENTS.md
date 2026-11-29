@@ -39,8 +39,8 @@ A short map for contributors and AI coding assistants.
 | `studio/jobs.py` | The video pipeline and the fair queue |
 | `studio/live.py` | Live recording and clipping |
 | `studio/transcribe.py`, `studio/asr_worker.py` | Speech to text, here or on a second machine |
-| `studio/render.py` | Cutting, layouts and captions (ffmpeg and Pillow) |
-| `studio/media.py` | Downloading (yt-dlp), probing, audio |
+| `studio/render.py` | Cutting, layouts and captions (ffmpeg and Pillow). `preview_frame` makes the one-picture preview shown in the clip editor |
+| `studio/media.py` | Downloading (yt-dlp), probing, audio. YouTube captions: retry on 429, cached per video in `data/captions/`, `CaptionsUnavailable` when a non-English video has none |
 | `studio/auth.py`, `studio/account.py`, `studio/admin.py` | Sign-in, deleting things, the admin dashboard |
 | `studio/db.py` | Database tables (SQLAlchemy core; SQLite or PostgreSQL) |
 | `web/index.html` | The whole signed-in app, one file, no build step |

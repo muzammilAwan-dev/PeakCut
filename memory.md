@@ -1,4 +1,4 @@
-# memory.md (rev 18, 2026-11-28, current state only)
+# memory.md (rev 19, 2026-11-29, current state only)
 
 ## Project
 - Fork `muzammilAwan-dev/PeakCut` (company Amfaiz), branch `develop` only. Product name: **ViralCut** (repo name unchanged).
@@ -47,6 +47,9 @@
 
 - rev17 REAL RESULTS (owner, 2026-11-28 log): Gemini free key works with gemini-3.5-flash-lite (200, 1-3 s). YouTube auto captions worked on a Hindi video (hi-orig, 12183 words, 1 s). Visitor downloads work (no bot check). yt_check: Edge cookies undecryptable (DPAPI), Brave locked, Firefox/Chrome absent. jNQXAC9IWRw is "unavailable" for him. A 47 min video with no captions: own ASR sat at minute 0 for 2.5 min (unexplained; rev18 logs asr.*). Clips come ~90 s apart (was 1 render worker on 8 cores).
 - rev18 (S12): extension 0.2.0 sends YouTube cookies (`/api/ext/cookies`, optional perms, popup box, 30 min alarm) -> `data/youtube-cookies.txt`, `ytaccess` mode `extension` (auto tries it first); `media.reach_check` (3 test videos); colour codes stripped; `catalog.recommended` + `rank_model(recommended)` + `ai.suggest_models` + `applog.log_list`; `GET /api/jobs/{id}/trace` zip + row button; `asr.*` and `clip.made` log lines; render workers max(2, cpus//4). Idea source: owner's yt-downloader-pro (chrome.cookies in extension). UNVERIFIED: extension in real Chrome, cookie rotation lifetime, whether YouTube accepts them.
+
+- rev18 REAL RESULTS (2026-11-29): youtube.test OK (Rick Astley, via TEST_VIDEOS). Model list logged (49 Gemini models; our 3 recommended all present). Trace zip works. Same Hindi video, 3 h later: auto-caption 429 -> own English ASR -> garbage transcript. clip.made: wait_for_video 44-47 s, render 12-38 s. asr: 3-6x realtime, model load 4.3 s.
+- rev19 (S13): `media._download_track` (waits 4/12/30 s on 429), `data/captions/` cache (30 d), `media.CaptionsUnavailable` (non-English + captions failed -> job stops, plain message), `jobs.plan_blocks(instant)` (captions = one block, AI windows 15 min, global best), `render.preview_frame` + `POST .../preview` + `/restyle`, clip dialog live preview + "all other clips", per-video Settings: style/layout/quality/range. Chrome Web Store: declined for now (fee, review, privacy policy). NOT built: Hindi/Urdu speech (S6d); faster own ASR.
 
 ## Next
 - Owner applies rev12, re-runs windows-baseline.bat, then continues `docs/RELEASE_TEST.md` from step 4.

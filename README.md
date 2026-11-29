@@ -18,6 +18,8 @@ creator's live stream and clip the highlights while the stream is still running.
 - **YouTube links.** Uses the captions already on the video (the owner's, then YouTube's own) before writing its own. If YouTube asks
   "confirm you are not a bot", Settings, YouTube access lets ViralCut use a sign-in (off by default): sent by the browser
   extension (works with Chrome, Edge, Brave) or read from Firefox.
+- **Edit a clip and see it.** Change caption style, layout, big text or times in the clip editor and a picture of the result appears at once;
+  one tick applies the same look to every clip of the video. Each video in the list also has its own settings (style, layout, quality, part of the video).
 - **Live clipping.** Records a stream into a rolling buffer and clips as it happens, using loudness, chat activity
   and the transcript.
 - **Workspaces per creator.** Channels, clip settings, posting rules and an activity log for each creator you clip.

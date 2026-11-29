@@ -290,6 +290,33 @@ def clean_leftovers(folder: Path) -> int:
     return n
 
 
+def preview_frame(src: Path, clip: dict, words: list, src_w: int, src_h: int) -> bytes:
+    """One picture of how the clip would look with this style, layout and big text: a still from a moment where words are
+    on screen. Takes a second or two, so it can follow the dropdowns. The follow-the-face layout is shown centred."""
+    start, end = clip["start"], clip["end"]
+    layout, fg_h, hook_y, cap_y = geometry(src_w, src_h, clip.get("layout", "blur"))
+    if layout == "face":
+        layout, fg_h, hook_y, cap_y = geometry(src_w, src_h, "blur")
+    inside = [w for w in words if start <= w.get("s", 0) <= end - 0.3]
+    at = min(max(0.4, (inside[min(2, len(inside) - 1)]["s"] - start) + 0.15 if inside else 1.0), max(0.4, end - start - 0.3), 6.0)
+    ass = build_ass(words, start, end, clip.get("hook", ""), clip.get("style", "bounce"), clip.get("highlight_words", []), hook_y, cap_y)
+    work = Path(tempfile.mkdtemp(prefix="pk"))
+    try:
+        (work / "p.ass").write_text(ass, encoding="utf-8")
+        (work / "f").mkdir()
+        for f in config.FONTS_DIR.glob("*.ttf"):
+            shutil.copyfile(f, work / "f" / f.name)
+        fc = _filter(layout, fg_h, None) + "[v0]ass=p.ass:fontsdir=f[v]"
+        p = subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{start:.2f}", "-t", f"{at + 1:.2f}", "-i", str(src), "-filter_complex", fc,
+                            "-map", "[v]", "-ss", f"{at:.2f}", "-frames:v", "1", "-q:v", "4", "p.jpg"], cwd=work, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", creationflags=NO_WINDOW, timeout=60)
+        if p.returncode != 0 or not (work / "p.jpg").is_file():
+            raise RuntimeError("Could not draw a preview: " + (p.stderr or "")[-300:])
+        return (work / "p.jpg").read_bytes()
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def render_clip(src: Path, out_dir: Path, name: str, clip: dict, words: list, src_w: int, src_h: int) -> dict:
     """Writes <name>.mp4, <name>.jpg and <name>.ass into out_dir. Returns file names."""
     out_dir.mkdir(parents=True, exist_ok=True)
