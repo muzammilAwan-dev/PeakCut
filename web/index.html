@@ -1376,6 +1376,11 @@ function drawAdd(variant) {
       <div class="ob wide"><div class="ot">What kind of video is it?</div><input type="hidden" id="o_mode" value="${esc(c?.mode ?? "stream")}"><div class="seg" role="group" aria-label="Kind of video">
         <button type="button" data-seg="o_mode" data-v="stream" aria-pressed="${(c?.mode ?? "stream") === "stream"}">Game or stream<small>Finds the craziest moments</small></button>
         <button type="button" data-seg="o_mode" data-v="podcast" aria-pressed="${(c?.mode ?? "stream") === "podcast"}">Podcast or talk<small>Finds the most useful parts</small></button></div>
+        <div class="ot" style="margin-top:10px">What language is spoken?</div><input type="hidden" id="o_captions" value="${esc(c?.captions ?? "en")}"><div class="seg" role="group" aria-label="Spoken language">
+        <button type="button" data-seg="o_captions" data-v="en" aria-pressed="${(c?.captions ?? "en") === "en"}">English<small>The default</small></button>
+        <button type="button" data-seg="o_captions" data-v="hi" aria-pressed="${c?.captions === "hi"}">Hindi or Urdu<small>Reads YouTube's Hindi or Urdu captions</small></button>
+        <button type="button" data-seg="o_captions" data-v="spoken" aria-pressed="${c?.captions === "spoken"}">Other<small>The language YouTube reports</small></button></div>
+        <p class="mode-note">A YouTube video can have several caption tracks. This picks the one ViralCut reads (the video's own, never a machine translation).</p>
         <p class="mode-note">Every video in the list can also get its own settings: press <b>Settings</b> on its row.</p></div>
       <div class="ob wide"><div class="ot">Clips</div><div class="nsteps">
         ${stepper("o_max", "How many", c?.max_clips ?? 6, 1, 20, 1, "")}
@@ -1454,7 +1459,7 @@ const targetCreator = () => creatorId() || $("#o_creator")?.value || "";
 function jobOptions() {
   const n = id => { const v = $(id).value; return v === "" ? null : Number(v); };
   const o = {max_clips:n("#o_max"), min_len:n("#o_min"), max_len:n("#o_maxlen"), style:$("#o_style").value, layout:$("#o_layout").value, quality:n("#o_quality"),
-             mode:$("#o_mode").value, draft:$("#o_draft").value === "1"};
+             mode:$("#o_mode").value, captions:$("#o_captions").value, draft:$("#o_draft").value === "1"};
   if (n("#o_from") !== null) o.range_start = n("#o_from") * 60;
   if (n("#o_to") !== null) o.range_end = n("#o_to") * 60;
   return o;
@@ -1492,10 +1497,12 @@ function canGo(A = att()) { return !A.busy && (A.files.length > 0 || A.links.som
 
 /* one row style for everything: picture on the left, name and details, state on the right */
 const MODE_NAME = {stream: "Game or stream", podcast: "Podcast or talk"};
+const CAP_NAME = {en: "English", hi: "Hindi or Urdu", spoken: "Other language"};
 const rowItem = id => { const A = att(); return A.links.find(x => x.id === id) || A.files.find(x => x.id === id); };
 function rowSummary(it) {
   const o = it.o || {}, b = [];
   if (o.mode) b.push(MODE_NAME[o.mode]);
+  if (o.captions) b.push(CAP_NAME[o.captions] || o.captions);
   if (o.max_clips) b.push(o.max_clips + (o.max_clips === 1 ? " clip" : " clips"));
   if (o.min_len || o.max_len) b.push(`${o.min_len ?? "…"}–${o.max_len ?? "…"} s`);
   if (o.style) b.push((S.status.styles[o.style] || o.style) + " captions");
@@ -1506,11 +1513,12 @@ function rowSummary(it) {
   return b.length ? `<span class="mini">Own settings: ${esc(b.join(" · "))}</span>` : "";
 }
 function rowOptsHtml(it, kind) {
-  const o = it.o || {}, cur = o.mode || $("#o_mode")?.value || "stream", num = (f, ph) => `<input type="number" data-ro="${it.id}" data-f="${f}" value="${o[f] ?? ""}" placeholder="${ph}" min="1" aria-label="${f}">`;
+  const o = it.o || {}, cur = o.mode || $("#o_mode")?.value || "stream", curCap = o.captions || $("#o_captions")?.value || "en", num = (f, ph) => `<input type="number" data-ro="${it.id}" data-f="${f}" value="${o[f] ?? ""}" placeholder="${ph}" min="1" aria-label="${f}">`;
   return `<div class="ropt" data-for="${it.id}">
     <div><div class="ot">What kind of video is it?</div><div class="seg" role="group">
       <button type="button" data-rseg="${it.id}" data-f="mode" data-v="stream" aria-pressed="${cur === "stream"}">Game or stream<small>Craziest moments</small></button>
       <button type="button" data-rseg="${it.id}" data-f="mode" data-v="podcast" aria-pressed="${cur === "podcast"}">Podcast or talk<small>Most useful parts</small></button></div></div>
+    <div><div class="ot">What language is spoken?</div><div class="seg" role="group">${[["en", "English", "The default"], ["hi", "Hindi or Urdu", "YouTube's Hindi or Urdu captions"], ["spoken", "Other", "What YouTube reports"]].map(([v, t, sm]) => `<button type="button" data-rseg="${it.id}" data-f="captions" data-v="${v}" aria-pressed="${curCap === v}">${t}<small>${sm}</small></button>`).join("")}</div></div>
     <div class="nums"><label>How many clips${num("max_clips", $("#o_max")?.value || "6")}</label><label>Shortest (s)${num("min_len", $("#o_min")?.value || "15")}</label><label>Longest (s)${num("max_len", $("#o_maxlen")?.value || "60")}</label></div>
     <div class="nums"><label>Caption style<select data-rsel="${it.id}" data-f="style"><option value="">Same as above</option>${opts(S.status.styles, o.style)}</select></label>
       <label>Layout<select data-rsel="${it.id}" data-f="layout"><option value="">Same as above</option>${opts(S.status.layouts, o.layout)}</select></label></div>
@@ -1910,6 +1918,7 @@ function drawCreatorForm() {
       <div class="fields"><label class="f">Caption style<select data-k="style">${opts(S.status.styles, c.style)}</select></label>
         <label class="f">Layout<select data-k="layout">${opts(S.status.layouts, c.layout)}</select></label>
         <label class="f">Kind of video<select data-k="mode">${opts({stream:"Game or stream: craziest moments", podcast:"Podcast or talk: most useful parts"}, c.mode || "stream")}</select></label>
+        <label class="f">Spoken language<select data-k="captions">${opts({en:"English", hi:"Hindi or Urdu", spoken:"Other: the language YouTube reports"}, c.captions || "en")}</select></label>
         <label class="f">Shortest clip (seconds)<input data-k="min_len" type="number" value="${c.min_len}"></label>
         <label class="f">Longest clip (seconds)<input data-k="max_len" type="number" value="${c.max_len}"></label>
         <label class="f">Clips per video<input data-k="max_clips" type="number" value="${c.max_clips}"></label>
@@ -2129,7 +2138,7 @@ async function drawSettings() {
         <span class="hint">Only this computer's ViralCut accepts it, and it can only add video links. Making a new key stops the old one working.</span></label></section>`;
     }
     if (tab === "yt") {
-      const Y = await api("/api/youtube"), M = Y.mode;
+      const Y = await api("/api/youtube"), M = Y.mode, PT = await api("/api/potoken");
       const ro = (v, t, sm) => `<label class="radio"><input type="radio" name="ytmode" value="${v}" ${M === v ? "checked" : ""} ${Y.from_env ? "disabled" : ""}><span><b>${t}</b><small>${sm}</small></span></label>`;
       body.innerHTML = `<section class="set-sec"><h2>YouTube access</h2>
         <p class="help">Sometimes YouTube answers <b>"Sign in to confirm you are not a bot"</b> and stops downloads. ViralCut always tries as a visitor first. If YouTube refuses, it can find a browser on this computer that is signed in to YouTube, use that sign-in, and try again by itself. Nothing is sent anywhere else.</p>
@@ -2142,6 +2151,10 @@ async function drawSettings() {
         <p class="hint">Please use a spare Google account for this. Many automatic downloads from a personal account can make YouTube challenge it.${Y.from_env ? " This is set by the PEAKCUT_YT_COOKIES setting." : ""}</p>
         <p class="sub">${Y.extension?.has ? "Sign-in from the browser extension: received " + (Y.extension.age_min < 1 ? "just now" : Y.extension.age_min + " min ago") + "." : "Sign-in from the browser extension: none received yet. Load the extension and tick the YouTube box in its popup."}</p>
         <div class="row"><button class="btn primary" data-act="ytsave" ${Y.from_env ? "disabled" : ""}>Save</button><button class="btn" data-act="yttest">Test YouTube now</button>${Y.extension?.has ? `<button class="btn" data-act="ytforget">Forget the extension's sign-in</button>` : ""}</div>
+        <h3 style="margin:22px 0 6px;font-size:15px">Stronger YouTube access (optional)</h3>
+        <p class="help">If YouTube still refuses, ViralCut can add a small free helper program that makes the proof-of-origin code YouTube now asks for. It is <b>not part of ViralCut</b>: it is downloaded from its own release page to this computer only when you press the button, checked against a fixed fingerprint, and runs only on this computer. It is licensed ${esc(PT.license)}${PT.repo ? ` (<a href="${esc(PT.repo)}" target="_blank" rel="noopener">its page</a>)` : ""}.</p>
+        <div class="row" id="pt_row">${PT.busy ? `<button class="btn" disabled>Downloading… ${PT.percent}%</button>` : PT.enabled ? `<button class="btn" data-act="ptoff">Turn it off</button>` : `<button class="btn primary" data-act="pton" ${PT.available ? "" : "disabled"}>Enable stronger YouTube access</button>`}${PT.installed ? `<button class="btn" data-act="ptremove">Remove the downloaded files</button>` : ""}</div>
+        <p class="sub" id="pt_result">${PT.busy ? esc(PT.step) : PT.enabled && PT.running ? "On: the helper is running." + (PT.plugin_loaded ? "" : " yt-dlp has not loaded its plugin yet (it does at the next download).") : PT.enabled ? "Switched on, but not running yet." : "Off."}${PT.note ? " " + esc(PT.note) : ""}</p>
         <p class="sub" id="yt_result">${Y.paused ? "YouTube links are paused for a few minutes after a refusal. Press Test to try again." : Y.in_use ? "A browser sign-in is in use (" + esc(Y.using) + ")." : ""}${Y.note ? " " + esc(Y.note) : ""}</p></section>`;
     }
     if (tab === "pool") {
@@ -2436,6 +2449,16 @@ document.addEventListener("click", async e => {
       } finally { b.disabled = false; b.textContent = was; }
       return;
     }
+    if (a === "pton" || a === "ptoff" || a === "ptremove") {
+      if (a === "ptremove" && !(await ask("Remove the helper?", "Its downloaded files are deleted. You can download them again any time.", "Remove", true))) return;
+      b.disabled = true;
+      try {
+        let r = a === "pton" ? await send("/api/potoken/enable", {}) : a === "ptoff" ? await send("/api/potoken/disable", {}) : await api("/api/potoken", {method: "DELETE"});
+        for (let n = 0; r.busy && n < 600 && S.stab === "yt"; n++) { await new Promise(ok => setTimeout(ok, 1000)); r = await api("/api/potoken"); const el = $("#pt_result"); if (el) el.textContent = r.step + " " + r.percent + "%"; }
+        toast(a === "pton" ? (r.note ? r.note : "Stronger YouTube access is on.") : "Done.", r.note && a === "pton" ? "bad" : "ok");
+      } catch (e) { toast(e.message, "bad"); }
+      return drawSettings();
+    }
     if (a === "ytforget") { await api("/api/youtube/cookies", {method: "DELETE"}); toast("Forgotten."); return drawSettings(); }
     if (a === "logshow") { const r = await api("/api/log?lines=300"); $("#log_path").textContent = "File: " + r.path + " (detail level: " + r.level + ")"; const pre = $("#log_text"); pre.hidden = false; pre.textContent = r.text || "The log is empty."; pre.scrollTop = pre.scrollHeight; return; }
     if (a === "pooldiscover") {
@@ -2461,7 +2484,7 @@ document.addEventListener("click", async e => {
       if (batchUsed(A) >= batchMax()) { toast("The box is full. Start those first.", "bad"); return; }
       const id = newId();
       A.links.push({id, url: j.source.url, state: "ok", info: {title: j.title || j.source.url, uploader: j.uploader, duration: j.duration, thumb: j.thumb ? `/media/${j.id}/thumb.jpg` : "", is_live: false},
-                    o: {mode: j.options?.mode, max_clips: j.options?.max_clips, min_len: j.options?.min_len, max_len: j.options?.max_len}, open: true});
+                    o: {mode: j.options?.mode, captions: j.options?.captions, max_clips: j.options?.max_clips, min_len: j.options?.min_len, max_len: j.options?.max_len}, open: true});
       drawAtt(); $("#add")?.scrollIntoView({behavior: "smooth", block: "center"}); toast("The link is in the box. Change its settings, then press Make clips.", "ok"); return;
     }
     if (a === "undoclip") { await send(`/api/jobs/${d.j}/clips/${d.c}/undo`); toast("Went back to the earlier version.", "ok"); return tick(); }

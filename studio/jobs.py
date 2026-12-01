@@ -108,7 +108,7 @@ _lock = threading.RLock()
 on_clip_ready: list = []   # callbacks (job, clip), run once when a clip first finishes
 
 DEFAULTS = {"max_clips": 6, "min_len": 15, "max_len": 60, "style": "bounce", "layout": "blur", "quality": 720,
-            "mode": "stream", "draft": True, "range_start": None, "range_end": None}
+            "mode": "stream", "captions": media.CAPTION_DEFAULT, "draft": True, "range_start": None, "range_end": None}
 DRAFT_HEIGHT = 480      # the first look at a link-based video is downloaded this small; the clips you keep are fetched again at "quality"
 
 
@@ -126,6 +126,8 @@ def clean_options(options) -> dict:
             v = max(lo, min(hi, int(float(v))))
         elif k == "mode":
             v = brain.mode_of(v)
+        elif k == "captions":                    # which language to read: en, hi (Hindi or Urdu) or spoken
+            v = media.caption_choice(v)
         elif k == "draft":
             v = v is True or str(v).strip().lower() in ("1", "true", "yes", "on")
         elif k == "style":
@@ -355,7 +357,7 @@ def create(source: dict, options: dict, enqueue=True, creator=None, kind="video"
     c = creators.get(creator) if creator else None
     if c:
         d = creators.root(c["id"]) / ("live" if kind == "live" else "videos") / jid
-        base = {**DEFAULTS, **{k: c[k] for k in ("max_clips", "min_len", "max_len", "style", "layout", "mode") if k in c}}
+        base = {**DEFAULTS, **{k: c[k] for k in ("max_clips", "min_len", "max_len", "style", "layout", "mode", "captions") if k in c}}
     else:
         d, base, creator = config.user_dir(ctx.uid()) / "jobs" / jid, dict(DEFAULTS), None
     d.mkdir(parents=True)
@@ -798,7 +800,7 @@ def _run_job(job):
     yt = None
     if src["type"] == "url" and config.YT_TRANSCRIPT and media.is_youtube(src["url"]):
         try:
-            yt = media.youtube_words(src["url"], lambda w: _covers(w, lo / 16000, hi / 16000))
+            yt = media.youtube_words(src["url"], lambda w: _covers(w, lo / 16000, hi / 16000), prefer=media.caption_choice(o.get("captions")))
         except media.CaptionsUnavailable:
             raise                                  # a language our own speech model cannot read: say so, do not make clips from nonsense
         except Exception:  # noqa: BLE001 - no transcript to borrow: ours is written as usual
@@ -806,7 +808,7 @@ def _run_job(job):
         if yt:
             blocks = plan_blocks(lo, hi, span, instant=True)     # the whole transcript is here: the AI reads all of it, 15 minutes at a time
         job["transcript_from"] = f"youtube-{yt[2]}" if yt else "own"
-        applog.log("job.transcript", job=str(job.get("id", ""))[:12], source=job["transcript_from"], language=yt[1] if yt else "", words=len(yt[0]) if yt else 0)
+        applog.log("job.transcript", job=str(job.get("id", ""))[:12], source=job["transcript_from"], language=yt[1] if yt else "", chose=o.get("captions", "en"), words=len(yt[0]) if yt else 0)
         job["lang"] = yt[1] if yt else ""          # the language spoken, when YouTube says (decides the captions)
     if resuming:
         try:

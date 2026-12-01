@@ -25,6 +25,7 @@ Branch: `develop`. Last updated: 2026-11-19 (everything that can be built and te
 | S11 | YouTube access (bot check) + caption logging | **built** (key-free tests); real YouTube, Chrome/Edge cookie reading on Windows, and the PO-token provider UNVERIFIED / not built; owner runs `tools/yt_check.py` |
 | S12 | Extension sends YouTube sign-in; model lists logged + known-good models; trace zip; ASR/clip timing logs | **built** (key-free tests, real-browser check of the settings tab); extension never loaded in a real Chrome; real cookie refresh UNVERIFIED |
 | S13 | Captions on 429 (retry, cache, unreadable-language stop); one block with captions; clip preview + restyle all; per-video style/layout/quality/range | **built** (key-free tests + real-browser check of the dialog); real YouTube 429 behaviour and Hindi/Urdu speech (S6d) UNVERIFIED / not built |
+| S14 | Caption language switch (English default, Hindi or Urdu, or as spoken; global/creator/per-video; picks the person's captions, then YouTube's original speech-to-text, never a machine translation); optional "Enable stronger YouTube access" (PO-token helper downloaded on request, pinned + SHA-256, separate process, plugin loaded by yt-dlp) | **built** (key-free tests, real-browser check of the page); the helper and its plugin have NEVER run for real: pin not filled, asset names, `--host/--port` flags, plugin zip layout UNVERIFIED |
 | S-Brand | Name ViralCut, new logos, `VIRALCUT_*` settings | done (the GitHub repository name is unchanged) |
 | Release | Clean-VM test | **owner**: follow `docs/RELEASE_TEST.md` |
 
@@ -60,3 +61,5 @@ Sandbox suite: all passed. Windows suite 2026-11-26: all passed except 2 key-fil
 - Browser extension in a real Chrome or Edge; with sign-in switched on (`PEAKCUT_ACCOUNTS=1`) the extension door is untested.
 - Follow-the-face quality on real streams (the built-in detector sees front-facing faces only).
 - A stuck video is stopped after 20 minutes without any change; a clip being cut at that moment finishes first.
+- Stronger YouTube access (S14): `tools/fill_pins.py --only potoken` finds both release files (names `bgutil-pot-windows-x86_64.exe`, `bgutil-ytdlp-pot-provider-rs.zip` come from the project's docs, not seen); the server's `server --host 127.0.0.1 --port N` flags and `/ping`; that its plugin zip holds `yt_dlp_plugins/` and registers `bgutil:http`; that YouTube then accepts the downloads and captions. Settings shows what yt-dlp actually loaded.
+- English chosen while YouTube's page says another language: trusted (own English model runs). Shows in the log as `youtube.captions.language_note`.

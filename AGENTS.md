@@ -26,6 +26,7 @@ A short map for contributors and AI coding assistants.
 | `tools/pyenv.py`, `tools/baseline.py`, `tools/find-python.bat` | Find or install a Python that fits, build `.venv`, run the whole test suite and save the log (`windows-baseline.bat`). No version is written down: it is computed from PyPI |
 | `tools/claude_pack.py`, `tools/sandbox.json` | Packs files into zips under 30 MB and joins them again (for working with an offline assistant) |
 | `studio/applog.py` | The log file (`data/logs/viralcut.log`): `applog.log(event, key=value...)`. Blanks keys. Never log prompts or video text |
+| `studio/potoken.py` | Optional "stronger YouTube access": downloads a GPL PO-token helper + its yt-dlp plugin on request (pinned in `pins.json` "optional", never bundled), runs it on 127.0.0.1 as a separate process, tells yt-dlp where it is. `media.pick_tracks` chooses the caption track (English / Hindi or Urdu / as spoken) |
 | `studio/ytaccess.py` | Opt-in browser sign-in for YouTube's bot check (`data/youtube.json`). Used only after a refusal; `media._retry_with_sign_in` retries once |
 | `extension/sync.js`, `extension/background.js` | Send the YouTube sign-in from the browser to `/api/ext/cookies` (only when the popup box is ticked); stored by `ytaccess.receive_from_extension` |
 | `studio/trace.py` | Per-video paper trail in `trace/`: transcript and every AI prompt with its reply (default on without sign-in) |

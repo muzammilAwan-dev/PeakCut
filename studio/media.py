@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-from . import applog, config, ytaccess
+from . import applog, config, potoken, ytaccess
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -125,7 +125,7 @@ def _ydl(opts):
     # a channel or playlist link is answered as "a list" straight away, never walked video by video
     return yt_dlp.YoutubeDL({"noplaylist": True, "quiet": True, "no_warnings": True, "logger": _Quiet(),
                              "extract_flat": "in_playlist", "playlistend": 1, "socket_timeout": 20,
-                             "concurrent_fragment_downloads": 4, **ytaccess.opts(), **opts})
+                             "concurrent_fragment_downloads": 4, **ytaccess.opts(), **potoken.opts(), **opts})
 
 
 def _retry_with_sign_in(fn):
@@ -167,15 +167,18 @@ def info(url: str) -> dict:
 
 
 class CaptionsUnavailable(RuntimeError):
-    """The video is spoken in a language ViralCut's own speech model cannot read, and YouTube's captions could not be had."""
+    """The language to read is one ViralCut's own speech model cannot write, and YouTube's captions could not be had.
+    `chosen` is True when the person picked the language (Settings: spoken language), False when YouTube said it."""
 
-    def __init__(self, spoken: str, blocked: bool):
-        self.spoken, self.blocked = spoken, blocked
-        name = LANGUAGE_NAMES.get(spoken.split("-")[0].lower(), spoken)
+    def __init__(self, spoken: str, blocked: bool, chosen: bool = False):
+        self.spoken, self.blocked, self.chosen = spoken, blocked, chosen
+        name = "Hindi or Urdu" if (chosen and spoken == "hi") else LANGUAGE_NAMES.get(spoken.split("-")[0].lower(), spoken)
+        what = f"You chose {name} captions" if chosen else f"This video is in {name}"
         super().__init__(
-            (f"YouTube is limiting caption downloads right now. This video is in {name}, which ViralCut's own speech model cannot read yet, "
+            (f"YouTube is limiting caption downloads right now. {what}, and ViralCut's own speech model cannot read {name} yet, "
              "so it stops here instead of making clips from wrong words. Try again in a few minutes.") if blocked else
-            (f"This {name} video has no captions on YouTube, and ViralCut's own speech model reads English only for now, so it cannot make clips from it."))
+            (f"{what}, but this video has no captions in {name} on YouTube, and ViralCut's own speech model reads English only for now, "
+             "so it cannot make clips from it."))
 
 
 OWN_LANGS = ("en",)                     # languages ViralCut's own speech model can write
@@ -235,35 +238,77 @@ def _download_track(ydl, track_url: str) -> bytes:
     raise last
 
 
+CAPTION_CHOICES = ("en", "hi", "spoken")        # which language to read: English, Hindi or Urdu, or whatever YouTube says is spoken
+CAPTION_DEFAULT = "en"
+_FAMILY = {"en": ("en",), "hi": ("hi", "ur")}   # Hindi and Urdu are one choice: the same speech, two scripts
+
+
+def caption_choice(v) -> str:
+    return v if v in CAPTION_CHOICES else CAPTION_DEFAULT
+
+
+def _lang_base(k: str) -> str:
+    return str(k).split("-")[0].lower()
+
+
+def pick_tracks(manual: dict, auto: dict, hint: str = "", prefer: str = "spoken"):
+    """Which caption tracks to try, best first, for the language the person chose. Returns (spoken, languages, tries, skipped):
+    `tries` is [(kind, key, formats)], `skipped` says why a track was not trusted (shown in the log).
+    A video can carry many tracks. YouTube's "automatic" list holds the real speech-to-text track (its key ends in "-orig") AND a
+    machine translation into every other language, so an automatic track is used only when it is the original; a track a person
+    uploaded (manual) is used as is. `hint` is the language YouTube's page says is spoken, which is sometimes wrong, so when the
+    person chose a language (prefer "en" or "hi") the choice wins and the hint only orders the tracks."""
+    manual, auto = manual or {}, auto or {}
+    orig = next((k for k in sorted(auto) if k.endswith("-orig")), None)
+    spoken = (orig[:-5] if orig else (hint or "")) or ""
+    sbase = _lang_base(spoken) if spoken else ""
+    if prefer in _FAMILY:
+        langs = list(_FAMILY[prefer])
+        if sbase in langs:
+            langs.remove(sbase)
+            langs.insert(0, sbase)
+    else:                                        # "spoken": only what YouTube says is spoken (a person's captions could be a translation if unknown)
+        langs = [sbase] if sbase else []
+    tries, skipped = [], []
+    for lang in langs:
+        for k in sorted((k for k in manual if _lang_base(k) == lang), key=lambda k: (k.lower() != spoken.lower(), len(k), k)):
+            tries.append(("manual", k, manual[k]))
+            break                                # the best person-made track of this language is enough
+        if f"{lang}-orig" in auto:
+            tries.append(("auto", f"{lang}-orig", auto[f"{lang}-orig"]))
+            continue
+        genuine = (_lang_base(orig) == lang) if orig else (not sbase or sbase == lang)
+        key = hint if (hint and hint in auto and _lang_base(hint) == lang) else lang
+        if key in auto and genuine:
+            tries.append(("auto", key, auto[key]))
+        elif key in auto:
+            skipped.append(f"auto:{key} is a translation of {spoken}")
+    return spoken, langs, tries, skipped
+
+
 @_retry_with_sign_in
-def youtube_words(url: str, covers=None):
+def youtube_words(url: str, covers=None, prefer: str = "spoken"):
     """YouTube's own transcript of a video, word by word: ([{'w', 's', 'e'}, ...], language, kind), or None.
-    Tried in this order, always in the language that was spoken, never a translation:
+    `prefer` is the language to read: "en" (English), "hi" (Hindi or Urdu) or "spoken" (what YouTube says is spoken).
+    For that language, in this order (see pick_tracks; never a machine translation):
       1. captions a person uploaded ("manual": best spelling and punctuation; timed per line, so the words in a line are spread evenly)
       2. YouTube's own speech-to-text captions ("auto": timed per word)
     `covers(words)` says whether a candidate is good enough (reaches the end, enough talking); a weak one is skipped and the
-    next is tried. None means: write the transcript ourselves. `kind` is "manual" or "auto"."""
+    next is tried. None means: write the transcript ourselves (only for English). `kind` is "manual" or "auto"."""
     if not is_youtube(url):
         return None
     import json
+    prefer = prefer if prefer in CAPTION_CHOICES else "spoken"
     with _youtube_guard(url), _ydl({}) as ydl:
         i = ydl.extract_info(url, download=False)
         auto = i.get("automatic_captions") or {}
         manual = i.get("subtitles") or {}
-        key = next((k for k in auto if k.endswith("-orig")), None)
-        spoken = (key.replace("-orig", "") if key else (i.get("language") or "")) or ""
-        if not key and i.get("language") in auto:
-            key = i["language"]
-        base = spoken.split("-")[0].lower()
-        tries = []
-        if base:    # without knowing the spoken language, a person's captions could be a translation: not used
-            mk = sorted((k for k in manual if k.split("-")[0].lower() == base), key=lambda k: (k.lower() != spoken.lower(), len(k)))
-            if mk:
-                tries.append(("manual", mk[0], manual[mk[0]]))
-        if key:
-            tries.append(("auto", key, auto[key]))
-        applog.log("youtube.captions.found", spoken=spoken or "unknown", manual=",".join(sorted(manual)[:12]), auto=",".join(sorted(auto)[:6]),
-                   will_try=",".join(f"{t[0]}:{t[1]}" for t in tries))
+        spoken, langs, tries, skipped = pick_tracks(manual, auto, i.get("language") or "", prefer)
+        base = _lang_base(spoken) if spoken else ""
+        applog.log("youtube.captions.found", spoken=spoken or "unknown", chose=prefer, manual=",".join(sorted(manual)[:12]), auto=",".join(sorted(auto)[:6]),
+                   will_try=",".join(f"{t[0]}:{t[1]}" for t in tries), not_trusted="; ".join(skipped)[:200])
+        if prefer in _FAMILY and base and base not in _FAMILY[prefer]:
+            applog.log("youtube.captions.language_note", "warning", youtube_says=spoken, you_chose=prefer)
         vid = str(i.get("id") or "")
         failed = False
         for kind, k, formats in tries:
@@ -287,9 +332,10 @@ def youtube_words(url: str, covers=None):
                 applog.log("youtube.captions.used", kind=kind, lang=k, words=len(words))
                 return words, k.replace("-orig", ""), kind
             applog.log("youtube.captions.skip", "info", kind=kind, lang=k, why="empty" if not words else "does not cover the video")
-        if base and base not in OWN_LANGS:         # our own speech model would only make nonsense of this language
-            applog.log("youtube.captions.unavailable", "warning", spoken=spoken, blocked=failed)
-            raise CaptionsUnavailable(spoken, failed)
+        need = {"en": "en", "hi": "hi"}.get(prefer, base)       # the language our own speech model would have to write
+        if need and need not in OWN_LANGS:          # our own speech model would only make nonsense of this language
+            applog.log("youtube.captions.unavailable", "warning", spoken=spoken, chose=prefer, blocked=failed)
+            raise CaptionsUnavailable(need if prefer in _FAMILY else spoken, failed, chosen=prefer in _FAMILY)
     return None
 
 

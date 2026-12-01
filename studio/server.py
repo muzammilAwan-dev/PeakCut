@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 
 from . import admin as admins
 from . import account, load
-from . import (accounts, ai, alerts, applog, auth, ytaccess, config, creators, ctx, db, exttoken, jobs, live, media, pool, posting,
+from . import (accounts, ai, alerts, applog, auth, potoken, ytaccess, config, creators, ctx, db, exttoken, jobs, live, media, pool, posting,
                profiles, render, safe, transcribe, updates, usage)
 
 app = FastAPI(title="ViralCut", docs_url=None, redoc_url=None, openapi_url=None)
@@ -62,6 +62,8 @@ def _startup():
     render.install_fonts()
     from . import bootstrap
     bootstrap.start_background()          # fetches ffmpeg and Deno in the background if they are missing; never blocks
+    if potoken.enabled():                 # the owner turned on "stronger YouTube access": start its helper now, not at the first download
+        threading.Thread(target=lambda: (potoken.ensure_running(), potoken.attach_plugin()), name="potoken-start", daemon=True).start()
     jobs.start()
     live.start()
     posting.start()
@@ -1531,6 +1533,40 @@ def youtube_test(request: Request):
     st = ytaccess.state()
     applog.log("youtube.test", "info" if ok else "warning", ok=ok, using=st["using"] or "none", note=msg)
     return {"ok": ok, "message": msg, **st, "paused": media.youtube_paused()}
+
+
+@app.get("/api/potoken")
+def potoken_get(request: Request):
+    _admin(request)
+    return potoken.state()
+
+
+@app.post("/api/potoken/enable")
+def potoken_enable(request: Request):
+    """Download (once, hash-checked) and switch on the optional helper that makes YouTube accept ViralCut's requests."""
+    _admin(request)
+    _throttle("potoken:" + ctx.uid(), 10, 600)
+    try:
+        potoken.enable()
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    media._yt_refused_until = 0.0
+    return potoken.state()
+
+
+@app.post("/api/potoken/disable")
+def potoken_disable(request: Request):
+    _admin(request)
+    potoken.disable()
+    return potoken.state()
+
+
+@app.delete("/api/potoken")
+def potoken_remove(request: Request):
+    """Turn it off and delete the downloaded files."""
+    _admin(request)
+    potoken.remove()
+    return potoken.state()
 
 
 @app.get("/api/log")

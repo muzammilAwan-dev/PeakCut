@@ -21,3 +21,5 @@ Do in order. Stop at the first failure and send the text of the error.
 17. **Eval (optional):** follow `docs/EVAL.md` with 3 to 5 videos you picked by hand.
 
 Known not built: Hindi/Urdu speech model (S6d), yt-dlp nightly updater (S1b), AI candidate pre-scoring.
+14. **Caption language:** in the composer pick English, then Hindi or Urdu, and make clips from a Hindi video with YouTube captions and an English one. `data\logs\viralcut.log` shows `youtube.captions.found` (tracks, `chose=`), `will_try` and `youtube.captions.used`. A video that YouTube reports as the wrong language must still work when you choose the right one.
+15. **Stronger YouTube access:** run `.venv\Scripts\python.exe tools\fill_pins.py --only potoken` (prints the two files; add `--yes` if no publisher fingerprint), commit `studio/pins.json`, restart. Settings, YouTube access, press "Enable stronger YouTube access": it must download, then say the helper is running and the plugin loaded. `data\potoken\server.log` shows why if not. Then Test YouTube now and make clips from a link that used to answer 429 or the bot check.
