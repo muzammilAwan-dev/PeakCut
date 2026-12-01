@@ -35,21 +35,21 @@
   "optional": {
     "potoken": {
       "note": "Optional 'stronger YouTube access' helper (GPL-3.0-or-later, so never bundled): downloaded only when the owner presses the button. Fill with: python tools/fill_pins.py --only potoken",
-      "version": "",
+      "version": "0.8.1",
       "repo": "https://github.com/jim60105/bgutil-ytdlp-pot-provider-rs",
       "platforms": {
         "win64": {
           "server": {
             "name": "bgutil-pot.exe",
-            "url": "",
-            "sha256": "",
-            "size": 0
+            "url": "https://github.com/jim60105/bgutil-ytdlp-pot-provider-rs/releases/download/v0.8.1/bgutil-pot-windows-x86_64.exe",
+            "sha256": "25d6b05c79176aa792454c3d1727922ca47e56cf11cb1e866615d751819b14a0",
+            "size": 45795328
           },
           "plugin": {
             "name": "bgutil-ytdlp-pot-provider-rs.zip",
-            "url": "",
-            "sha256": "",
-            "size": 0
+            "url": "https://github.com/jim60105/bgutil-ytdlp-pot-provider-rs/releases/download/v0.8.1/bgutil-ytdlp-pot-provider-rs.zip",
+            "sha256": "99fd83b98fa93b193d6a3b69dc74410d76e7a2b889868c54d16121cac9060344",
+            "size": 6253
           }
         }
       }

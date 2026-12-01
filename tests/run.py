@@ -78,6 +78,7 @@ def main() -> int:
                 ("YouTube captions: wait on 429, remember, refuse unreadable languages", ["tests/test_captions429.py"]),
                 ("YouTube captions: choose English or Hindi/Urdu track, never a translation", ["tests/test_captionpick.py"]),
                 ("Optional stronger YouTube access: pinned download, separate helper, plugin", ["tests/test_potoken.py"]),
+                ("Gemini answering with no text: asked again, then a clear message", ["tests/test_gemini_empty.py"]),
                 ("the pack tool (split into small zips, join and check)", ["tests/test_claude_pack.py"]),
                 ("finding a Python that fits and building the virtual environment", ["tests/test_pyenv.py"]),
                 ("the fork's licence, names, version file and update source", ["tests/test_fork.py"])]

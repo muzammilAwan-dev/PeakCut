@@ -9,8 +9,8 @@ const cleanServer = vcServer;
 async function load() {
   const saved = await chrome.storage.local.get(["server", "token", "shareYT"]);
   $("share").checked = !!saved.shareYT;
-  $("server").value = saved.server || DEFAULT_SERVER;
-  $("token").value = saved.token || "";
+  if (document.activeElement !== $("server")) $("server").value = saved.server || DEFAULT_SERVER;
+  if (document.activeElement !== $("token")) $("token").value = saved.token || "";
   if (!saved.token) { $("setup").open = true; say("Paste your key in Settings first."); }
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   $("page").textContent = tab && tab.url ? tab.url : "";
@@ -20,28 +20,17 @@ async function load() {
   return tab;
 }
 
-$("save").addEventListener("click", async () => {
+async function save() {
   const server = cleanServer($("server").value);
   if (!server) return say("The address must be this computer, for example http://127.0.0.1:8765", "bad");
   await chrome.storage.local.set({ server, token: $("token").value.trim() });
-  say("Saved.", "ok");
-  $("share").addEventListener("change", async () => {
-  if ($("share").checked) {
-    // asked now, from your click, and only for YouTube
-    const granted = await chrome.permissions.request({ permissions: ["cookies"], origins: ["https://*.youtube.com/*"] });
-    if (!granted) { $("share").checked = false; return say("Not allowed, so nothing is shared.", "bad"); }
-    await chrome.storage.local.set({ shareYT: true });
-    const r = await vcSendYouTubeCookies();
-    say(r.message, r.ok ? "ok" : "bad");
-  } else {
-    await chrome.storage.local.set({ shareYT: false });
-    await chrome.permissions.remove({ permissions: ["cookies"], origins: ["https://*.youtube.com/*"] }).catch(() => {});
-    say("Sharing is off. (In ViralCut you can also press Forget.)", "ok");
-  }
-});
-
-load();
-});
+  await load();
+  say($("token").value.trim() ? "Saved." : "Paste your key first.", $("token").value.trim() ? "ok" : "bad");
+}
+$("save").addEventListener("click", () => save());
+// a pasted key is kept at once, so it does not matter whether the Save button is noticed
+$("token").addEventListener("change", () => save());
+$("server").addEventListener("change", () => save());
 
 $("go").addEventListener("click", async () => {
   const saved = await chrome.storage.local.get(["server", "token"]);

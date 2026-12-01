@@ -76,4 +76,11 @@ check("the sign-in goes only to this computer, only when switched on, only YouTu
 check("the background does nothing on its own except call that", "vcSendYouTubeCookies" in (ext / "background.js").read_text(encoding="utf-8") and "fetch(" not in (ext / "background.js").read_text(encoding="utf-8"), True)
 check("no remote scripts, no eval", ("<script src=\"http" in text, "eval(" in text, "new Function" in text), (False, False, False))
 check("the popup sends only the page address", "JSON.stringify({ url: tab.url })" in (ext / "popup.js").read_text(encoding="utf-8"), True)
+pjs = (ext / "popup.js").read_text(encoding="utf-8"); pcss = (ext / "popup.css").read_text(encoding="utf-8")
+check("the popup's Save button can be seen on a dark browser theme (its own text colour, not the orange button's dark text on a clear background)",
+      ("button.plain { background: transparent; color: CanvasText;" in pcss, "border: 1px solid currentColor" in pcss), (True, False))
+check("a pasted key is kept at once (change) as well as by Save", ('$("token").addEventListener("change"' in pjs, '$("save").addEventListener("click"' in pjs), (True, True))
+check("the YouTube box has ONE handler, not one inside the Save handler", (pjs.count('$("share").addEventListener("change"'), pjs.count("load();") - pjs.count("await load();")), (1, 1))
+check("the share tick box is not stretched to the full width", ".chk input { width: auto;" in pcss, True)
+check("the page may show its own preview pictures (blob:), or the clip editor preview is a broken image", "img-src 'self' data: blob:" in Path("studio/server.py").read_text(encoding="utf-8"), True)
 print("ALL PASSED" if not fails else f"FAILED: {fails}"); sys.exit(1 if fails else 0)

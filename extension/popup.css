@@ -5,7 +5,8 @@ h1 { font-size: 16px; margin: 0 0 6px; }
 button { width: 100%; padding: 9px; border: 0; border-radius: 8px; background: #ff8b33; color: #17110e; font: inherit; font-weight: 600; cursor: pointer; }
 button:hover { background: #ffa05a; }
 button:disabled { opacity: .5; cursor: default; }
-button.plain { background: transparent; border: 1px solid currentColor; margin-top: 8px; font-weight: 400; }
+button.plain { background: transparent; color: CanvasText; border: 1px solid CanvasText; margin-top: 8px; font-weight: 600; }
+button.plain:hover { background: rgba(127,127,127,.25); }
 #msg { min-height: 1.4em; margin: 10px 0 4px; }
 #msg.bad { color: #c0392b; }
 #msg.ok { color: #1e8a4c; }
@@ -13,5 +14,5 @@ details { margin-top: 10px; font-size: 12px; }
 label { display: block; margin-top: 8px; }
 input { width: 100%; box-sizing: border-box; padding: 6px; margin-top: 3px; }
 .chk { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; font-size: 13px; }
-.chk input { margin-top: 2px; }
+.chk input { width: auto; flex: none; margin: 3px 0 0; }
 .note { font-size: 12px; opacity: .7; margin: 4px 0 10px; }

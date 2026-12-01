@@ -1751,6 +1751,7 @@ function clipHtml(j, c) {
         ${busyClip ? "" : `<button class="btn sm icon ghost" data-act="delclip" ${a} title="Delete this clip" aria-label="Delete this clip">${ic("trash")}</button>`}
         <span class="grow"></span>
         ${c.status === "done" && c.draft ? `<button class="btn sm" data-act="clipfinal" ${a} title="Fetch this part of the video in ${j.options?.quality || 720}p and make the clip again">${ic("up")}Make ${j.options?.quality || 720}p</button>` : ""}
+        ${c.status === "done" && j.source?.url && (c.quality || (c.draft ? 480 : j.options?.quality || 720)) < 1000 && !(c.draft && (j.options?.quality || 720) >= 1080) ? `<button class="btn sm" data-act="clipfinal" data-q="1080" ${a} title="Fetch this part of the video in 1080p and make the clip again">${ic("up")}Make 1080p</button>` : ""}
         ${c.status === "done" && !c.draft ? `<button class="btn sm" data-act="openclip" ${a}>${ic("send")}Post</button>` : ""}
       </div>
     </div></article>`;
@@ -1792,7 +1793,7 @@ function jobHtml(j) {
   const pic = j.thumb ? `<img src="/media/${esc(j.id)}/thumb.jpg" alt="" loading="lazy">` : ic(j.source?.type === "file" ? "film" : "link");
   return `<div class="job-head"><div class="jt"><span class="jthumb">${pic}${j.duration ? `<span class="du">${fmt(j.duration)}</span>` : ""}</span><div style="min-width:0"><h3>${esc(j.title || j.source.name)}</h3><p class="sub">${meta}</p></div></div>
       <div class="row" style="flex-wrap:nowrap;gap:4px">${busy && j.kind !== "live" ? `<button class="btn sm" data-act="stopjob" data-j="${j.id}" title="Stop this video">Stop</button>` : busy ? "" : `
-        ${j.clips.some(c => c.draft && c.status === "done") ? `<button class="btn sm" data-act="finalall" data-j="${j.id}" title="Fetch the video in ${j.options?.quality || 720}p and make every draft clip again">${ic("up")}Make all ${j.options?.quality || 720}p</button>` : ""}
+        ${j.clips.some(c => c.draft && c.status === "done") ? `<button class="btn sm" data-act="finalall" data-j="${j.id}" title="Fetch the video in ${j.options?.quality || 720}p and make every draft clip again">${ic("up")}Make all ${j.options?.quality || 720}p</button>` : ""}${j.status === "done" && j.source?.url && j.clips.some(c => c.status === "done" && (c.quality || (c.draft ? 480 : j.options?.quality || 720)) < 1000) ? `<button class="btn sm" data-act="finalall" data-q="1080" data-j="${j.id}" title="Fetch the video in 1080p and make every clip again that is smaller">${ic("up")}Make all 1080p</button>` : ""}
         ${j.kind !== "live" && j.status !== "queued" ? `<a class="btn sm ghost" href="/api/jobs/${j.id}/trace" download title="A zip with the transcript (with times) and every question sent to the AI with its reply, to check by hand">Transcript and AI log</a>` : ""}
         ${j.source?.type === "url" && j.kind !== "live" ? `<button class="btn sm ghost" data-act="again" data-j="${j.id}" title="Put this link back in the box with settings to change">Make again…</button>` : ""}
         ${j.clips.some(c => c.status === "done") ? `<button class="btn sm icon ghost" data-act="dlall" data-j="${j.id}" title="Download all clips of this video" aria-label="Download all clips of this video">${ic("down")}</button>` : ""}
@@ -1829,6 +1830,8 @@ function drawSelBar() {
   put(bar, `<b>${n} selected</b>
     <button class="btn sm" data-act="selall">Select all</button>
     <button class="btn sm primary" data-act="seldl" ${dl ? "" : "disabled"}>${ic("down")}Download${dl ? ` ${dl} clip${dl === 1 ? "" : "s"}` : ""}</button>
+    <button class="btn sm" data-act="selhd" data-q="1080" ${dl ? "" : "disabled"} title="Fetch these clips from the video in 1080p and make them again (the ones that are smaller)">${ic("up")}Make 1080p</button>
+    <button class="btn sm" data-act="selhd" data-q="720" ${dl ? "" : "disabled"} title="Make the selected draft clips in 720p">${ic("up")}720p</button>
     <button class="btn sm danger" data-act="seldel">${ic("trash")}Delete</button>
     <button class="btn sm" data-act="selclear">Cancel</button>`);
 }
@@ -2474,7 +2477,7 @@ document.addEventListener("click", async e => {
     if (a === "rowopts") { const it = rowItem(d.id); if (it) { it.open = !it.open; drawAtt(); } return; }
     if (a === "clipfinal" || a === "finalall") {
       b.disabled = true;
-      try { await send(`/api/jobs/${d.j}/final`, a === "clipfinal" ? {clips: [d.c]} : {}); toast("Fetching the full-quality video for " + (a === "clipfinal" ? "this clip" : "your draft clips") + ".", "ok"); }
+      try { const q = d.q ? {quality: Number(d.q)} : {}; await send(`/api/jobs/${d.j}/final`, a === "clipfinal" ? {clips: [d.c], ...q} : q); toast("Fetching the " + (d.q ? d.q + "p" : "full-quality") + " video for " + (a === "clipfinal" ? "this clip" : "your clips") + ".", "ok"); }
       catch (e) { b.disabled = false; throw e; }
       return tick();
     }
@@ -2550,6 +2553,13 @@ document.addEventListener("click", async e => {
     }
     if (a === "dlall") return zipDownload((jobOf(d.j)?.clips || []).filter(c => c.status === "done").map(c => d.j + "." + c.id));
     if (a === "seldl") return zipDownload(selClips());
+    if (a === "selhd") {
+      const by = {}; selClips().forEach(k => { const i = k.lastIndexOf("."); (by[k.slice(0, i)] ||= []).push(k.slice(i + 1)); });
+      let ok = 0, why = "";
+      for (const [jid, ids] of Object.entries(by)) { try { await send(`/api/jobs/${jid}/final`, {clips: ids, quality: Number(d.q)}); ok += ids.length; } catch (e) { why = e.message; } }
+      toast(ok ? `Fetching ${d.q}p for the selected clips. They are made again one by one.` : why || "Nothing to make.", ok ? "ok" : "bad");
+      return tick();
+    }
     if (a === "selclear") { sel().clear(); return render(); }
     if (a === "selall") {
       const cid = creatorId();

@@ -273,11 +273,18 @@ def route(model: str) -> str:
 def _gemini(model, prompt, schema):
     body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}],
             "generationConfig": {"temperature": 0.4, "responseMimeType": "application/json", "responseSchema": schema}}
-    r = httpx.post(f"{base_url()}/{model}:generateContent", json=body, headers={"x-goog-api-key": key()}, timeout=120)
-    if r.status_code != 200:
-        _fail(r, model)
-    data = r.json()
-    text = "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"])
+    for attempt in (1, 2):
+        r = httpx.post(f"{base_url()}/{model}:generateContent", json=body, headers={"x-goog-api-key": key()}, timeout=120)
+        if r.status_code != 200:
+            _fail(r, model)
+        data = r.json()
+        cand = (data.get("candidates") or [{}])[0]
+        text = "".join(p.get("text", "") for p in (cand.get("content") or {}).get("parts") or [])
+        if text.strip():
+            break
+        # now and then Gemini answers with no text at all (it stopped early, or held the answer back): ask once more, then say why
+        if attempt == 2:
+            raise RuntimeError(f"{model} gave no answer (it stopped with: {cand.get('finishReason') or (data.get('promptFeedback') or {}).get('blockReason') or 'no reason given'})")
     u = data.get("usageMetadata", {})
     sent = int(u.get("promptTokenCount") or 0)
     return json.loads(text), sent, max(0, int(u.get("totalTokenCount") or 0) - sent)   # the answer, and any thinking billed with it

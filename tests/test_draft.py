@@ -107,6 +107,28 @@ try: jobs.request_final(job["id"]); res = "queued"
 except ValueError: res = "nothing"
 check("asking again with nothing left to do is refused", res, "nothing")
 
+# a clip made in 720p can be made again in 1080p later (pick the ones you like, then make them sharper)
+try: jobs.request_final(job["id"], None, 480); res = "queued"
+except ValueError as e: res = "refused"
+check("only 720p or 1080p can be asked for", res, "refused")
+try: jobs.request_final(job["id"], None, 720); res = "queued"
+except ValueError as e: res = str(e)
+check("asking for 720p when the clip already is 720p is refused with a plain message", res, "Those clips are already 720p or sharper.")
+before = len(asked); todo = jobs.request_final(job["id"], {"clip01"}, 1080)
+check("a finished 720p clip is queued again for 1080p, and the video's quality becomes 1080", ([c["id"] for c in todo], job["options"]["quality"], list(jobs._q.quick)), (["clip01"], 1080, [("final", job["id"], "clip01")]))
+jobs._q.quick.clear(); jobs.finalize_clip(job, c1)
+check("its stretch is fetched again at 1080", asked[before][3], 1080)
+check("the old 720p piece is replaced, the clip stays a normal one", (c1["draft"], c1["src"].endswith("clip01.hd.mp4"), c1["status"]), (False, True, "rendering"))
+c1["status"] = "done"
+up = jobs.create({"type": "file", "path": str(lo), "name": "a.mp4"}, {}, enqueue=False); up["status"] = "done"
+try: jobs.request_final(up["id"], None, 1080); res = "queued"
+except ValueError as e: res = "link" in str(e)
+check("an uploaded file cannot be fetched again in another quality", res, True)
+src = Path("studio/jobs.py").read_text(encoding="utf-8")
+check("a failed second fetch keeps the clip as it was with the reason (it is not drawn again over the message)", 'if kind == "final" and (clip.get("draft") or clip.get("error")):' in src, True)
+page = Path("web/index.html").read_text(encoding="utf-8")
+check("the page offers 1080p on a clip, on a video and on a selection", ('data-q="1080" ${a}' in page, 'data-act="finalall" data-q="1080"' in page, 'data-act="selhd" data-q="1080"' in page), (True, True, True))
+
 # a failed fetch keeps the draft and says why
 c2 = {"id": "clip02", "start": 28.0, "end": 36.0, "title": "t", "description": "d", "hashtags": [], "hook": "Hi", "score": 70, "style": "bounce", "layout": "blur",
       "status": "done", "version": 1, "draft": True}

@@ -520,14 +520,33 @@ def _height(job) -> int:
     return DRAFT_HEIGHT if job.get("draft") else int(job["options"]["quality"])
 
 
-def request_final(jid, cids=None):
-    """Make the draft clips again from a full-quality download. `cids` None means every draft clip that is ready."""
+FINAL_QUALITIES = (720, 1080)
+
+
+def _clip_height(job, clip) -> int:
+    """How tall the clip's own video is now (a draft is DRAFT_HEIGHT)."""
+    return int(clip.get("quality") or (DRAFT_HEIGHT if clip.get("draft") else job["options"].get("quality") or 720))
+
+
+def request_final(jid, cids=None, quality=None):
+    """Make clips again from a full-quality download. `cids` None means every clip that qualifies.
+    Without `quality`: the draft clips, at the video's chosen quality. With `quality` (720 or 1080): the video's quality becomes that,
+    and every clip (draft or already finished) that is smaller than it is made again, so a 720p clip can be made 1080p later."""
     job = _jobs[jid]
     if job["status"] in ("queued", "running"):
         raise ValueError("Wait until the video has finished.")
-    todo = [c for c in job["clips"] if c.get("draft") and c.get("status") == "done" and (cids is None or c["id"] in cids)]
+    if quality is not None:
+        quality = int(quality)
+        if quality not in FINAL_QUALITIES:
+            raise ValueError("Choose 720p or 1080p.")
+        if not (job.get("source") or {}).get("url"):
+            raise ValueError("Only a video made from a link can be fetched again in another quality (an uploaded file is already as sharp as it gets).")
+        job["options"]["quality"] = quality
+    q = int(job["options"]["quality"])
+    todo = [c for c in job["clips"] if c.get("status") == "done" and (cids is None or c["id"] in cids)
+            and (c.get("draft") or (quality is not None and _clip_height(job, c) < q * 0.9))]
     if not todo:
-        raise ValueError("There is nothing to make in full quality.")
+        raise ValueError("There is nothing to make in full quality." if quality is None else f"Those clips are already {q}p or sharper.")
     for c in todo:
         c["status"] = "queued"
     save(job)
@@ -945,8 +964,8 @@ def _worker(quick_only=False):
                 clip = next(c for c in job["clips"] if c["id"] == cid)
                 if kind == "final":
                     finalize_clip(job, clip)
-                if kind == "final" and clip.get("draft"):
-                    pass                                     # the full-quality fetch failed: the draft stays, with the reason on it
+                if kind == "final" and (clip.get("draft") or clip.get("error")):
+                    pass                                     # the full-quality fetch failed: the clip stays as it was, with the reason on it
                 elif clip.get("status") != "error":
                     render_one(job, clip, words)
                     if kind == "final" and clip.get("status") == "done" and not clip.get("draft"):
