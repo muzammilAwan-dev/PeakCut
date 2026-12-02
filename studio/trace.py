@@ -88,3 +88,26 @@ def exchange(purpose, prompt, reply=None, model="", tokens=0, ms=0, note="", err
         applog.log("trace.ai", file=f.name, prompt_chars=len(prompt), answered=reply is not None, model=model)
     except OSError as e:
         applog.log("trace.failed", "warning", error=repr(e))
+
+
+def picks(rows, shift=0.0, block=""):
+    """What became of each moment the AI named: the times it asked for, the times we used, and why one was dropped.
+    Added to picks.txt, so the AI's reply can be checked against the real clips."""
+    d = folder()
+    if not d or not rows:
+        return
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+        out = [f"--- {block}" if block else "---"]
+        for r in rows:
+            a, b = r["raw"]
+            line = f"AI asked [{_stamp(a + shift)} - {_stamp(b + shift)}] score {r['score']}  {r['title']}  ->  {r.get('outcome', '')}"
+            if r.get("spans"):
+                line += "  " + ", ".join(f"[{_stamp(x + shift)} - {_stamp(y + shift)}]" for x, y in r["spans"])
+            if r.get("note"):
+                line += f"  ({r['note']})"
+            out.append(line)
+        with open(d / "picks.txt", "a", encoding="utf-8") as f:
+            f.write("\n".join(out) + "\n")
+    except OSError as e:
+        applog.log("trace.failed", "warning", error=repr(e))

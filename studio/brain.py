@@ -67,8 +67,10 @@ Most checks should return []. Only return a moment you would stop scrolling for.
 
 RULES = """
 Rules:
-- Each clip is {min_len} to {max_len} seconds. Use the [seconds] values for start and end.
-{start_end}
+- Aim for {min_len} to {max_len} seconds, and use the [seconds] values for start and end.
+- Never cut a thought in half to fit the length. If the moment needs a few more seconds to finish its sentence or
+  its payoff, run up to {soft_max} seconds. Start on the first words of the thought and end on a finished sentence.
+{long_rule}{start_end}
 {skip}
 - Skip weak moments. Fewer strong clips beat many weak ones. Return [] if nothing is worth clipping.
 - score: 0-100, {score_what}. Be honest; most clips are 50-80.
@@ -121,12 +123,28 @@ def mode_of(mode):
     return mode if mode in MODES else "stream"
 
 
-def build_prompt(mode, title, uploader, n, min_len, max_len, transcript, note=""):
+def length_rule(max_len, split=True):
+    """The prompt line about a moment too long for one clip. Live checks cannot split, so they do not get it."""
+    if not split:
+        return "- If a moment is longer than that, pick its strongest stretch instead.\n"
+    return (f"- If one strong moment really needs more than {soft_max(max_len)} seconds (a story, a full explanation), return it as ONE item "
+            f"with its natural start and end, up to {long_max(max_len)} seconds. It is cut into parts afterwards, so do not shorten it.\n")
+
+
+def rules(mode, min_len, max_len, transcript, split=True):
+    m = _BY_MODE[mode_of(mode)]
+    return RULES.format(min_len=min_len, max_len=max_len, soft_max=soft_max(max_len), long_rule=length_rule(max_len, split),
+                        transcript=transcript, start_end=m["start_end"], skip=m["skip"],
+                        score_what=m["score_what"], categories=m["categories"])
+
+
+def build_prompt(mode, title, uploader, n, min_len, max_len, transcript, note="", split=True):
     """The main question to the AI, for a game or stream ("stream") or a podcast or talk ("podcast")."""
     m = _BY_MODE[mode_of(mode)]
     return (m["head"].format(title=_safe(title) or "unknown", uploader=_safe(uploader) or "unknown", n=n) + note
-            + RULES.format(min_len=min_len, max_len=max_len, transcript=transcript, start_end=m["start_end"], skip=m["skip"],
-                           score_what=m["score_what"], categories=m["categories"]))
+            + rules(mode, min_len, max_len, transcript, split))
+
+
 _CTRL = re.compile(r"[\x00-\x1f\x7f]+")
 _LINKS = re.compile(r"(?i)(?:https?://|www\.)\S+|\b[\w-]+\.(?:com|net|org|io|gg|tv|ly|me|co|xyz|app|link|shop)\b\S*|@\w+")
 
@@ -248,20 +266,106 @@ def ask_ai(prompt, schema=None, purpose="AI call"):
     raise RuntimeError(f"The AI did not answer: {last}")
 
 
-def _snap(clip, lines, words, min_len, max_len, duration):
-    """Move start to the beginning of a line and end to the end of a word; enforce length."""
+# A length range is a wish, not a wall: a thought is finished even if that takes a little longer, and a moment that is
+# really longer than that is cut into parts at natural pauses.
+SOFT_OVER, PART_CAP, LONG_TOP = 1.25, 3, 300
+
+
+def soft_max(max_len):
+    return int(round(max_len * SOFT_OVER))
+
+
+def soft_min(min_len):
+    return max(3, int(round(min_len * 0.8)))
+
+
+def long_max(max_len):
+    return max(soft_max(max_len), min(int(max_len * PART_CAP), LONG_TOP))
+
+
+def _natural(words, i):
+    """Does the word at i end a sentence or sit before a pause? Then a clip may stop there."""
+    w = words[i]
+    if w["w"][-1:] in ".?!…":
+        return True
+    return i + 1 < len(words) and words[i + 1]["s"] - w["e"] >= 0.6
+
+
+def _best_end(words, lo, hi, want, reach):
+    """The word end between lo and hi, within `reach` seconds of `want`, that is the best place to stop: a finished
+    sentence or a pause beats a plain word, and nearer beats farther. None if there is no word there."""
+    best, best_cost = None, 1e9
+    for i, w in enumerate(words):
+        if w["e"] < lo or w["e"] > hi or abs(w["e"] - want) > reach:
+            continue
+        cost = abs(w["e"] - want) - (reach if _natural(words, i) else 0)
+        if cost < best_cost:
+            best, best_cost = w["e"], cost
+    return best
+
+
+def _snap(clip, lines, words, min_len, max_len, duration, longest=None):
+    """Move start to the beginning of a line and end to a good place to stop. The range is soft: a clip may run a little over
+    the longest to finish its sentence, or (when `longest` is given) a long moment stays whole so it can be split into parts."""
     s, e = _num(clip.get("start"), -1), _num(clip.get("end"), -1)
     if s < 0 or e <= s:
         return 0.0, 0.0          # not a usable answer: callers drop it on the minimum-length check
     starts = [l["s"] for l in lines if abs(l["s"] - s) <= 4]
     if starts:
         s = min(starts, key=lambda x: abs(x - s))
-    ends = [w["e"] for w in words if s + min_len <= w["e"] <= s + max_len and abs(w["e"] - e) <= 4]
-    if ends:
-        e = min(ends, key=lambda x: abs(x - e))
-    e = max(e, s + min_len)
-    e = min(e, s + max_len, duration)
+    top = min(duration, s + (longest or soft_max(max_len)))
+    low = s + soft_min(min_len)
+    e = max(min(e, top), min(low, top))
+    pick = _best_end(words, low, top, e, 8.0)
+    if pick is None and e >= top - 0.01:                 # the AI ran past the top: stop at the last good place before it
+        pick = _best_end(words, low, top, top - 3, 8.0)
+    if pick is not None:
+        e = pick
     return round(max(0.0, s - 0.15), 2), round(min(duration, e + 0.35), 2)
+
+
+def split_parts(s, e, words, min_len, max_len):
+    """A long moment as [(start, end), ...] parts of about the same length, each cut at a natural pause.
+    One part if it already fits the (soft) longest."""
+    total = e - s
+    if total <= soft_max(max_len):
+        return [(s, e)]
+    n = min(PART_CAP, max(2, math.ceil(total / max_len)))
+    while n > 2 and total / n < soft_min(min_len):
+        n -= 1
+    size = total / n
+    cuts = []
+    for i in range(1, n):
+        want = s + size * i
+        end = _best_end(words, want - size / 3, want + size / 3, want, size / 3)
+        cuts.append(end if end is not None else want)
+    marks = [s] + cuts + [e]
+    out = []
+    for i in range(n):
+        a = marks[i]
+        if i:                                            # a part starts on the first word after the cut, not on the cut
+            nxt = [w["s"] for w in words if w["s"] >= marks[i] - 0.05]
+            a = max(0.0, (nxt[0] if nxt else marks[i]) - 0.15)
+        b = marks[i + 1] + (0.35 if i < n - 1 else 0)
+        out.append((round(a, 2), round(b, 2)))
+    return out
+
+
+def as_parts(c, spans):
+    """One clip per span; with more than one the hook and title say which part it is."""
+    n = len(spans)
+    if n == 1:
+        return [_tidy(c, spans[0][0], spans[0][1])]
+    out = []
+    for i, (a, b) in enumerate(spans, 1):
+        one = _tidy(c, a, b)
+        tag = f" (Part {i}/{n})"
+        one["title"] = one["title"][:100 - len(tag)] + tag
+        if i > 1:
+            one["hook"] = f"PART {i}"
+        one.update(part=i, parts=n)
+        out.append(one)
+    return out
 
 
 def _span_score(z, words_n, s, e, text):
@@ -329,18 +433,30 @@ def find_clips(words, db, duration, title="", uploader="", max_clips=6, min_len=
     if not used_model:
         found = fallback_by_loudness(db, words, max_clips, max_len, duration, min_len)
         note = "The AI was unavailable, so clips were picked by loudness only."
-    clips = []
+    clips, picks = [], []
     for c in sorted(found, key=lambda c: -_num(c.get("score"))):
-        s, e = _snap(c, lines, words, min_len, max_len, duration)
-        if e - s < min(min_len, duration) - 1:
-            continue
-        if _overlaps(s, e, clips):
-            continue  # overlaps a better clip
-        clips.append(_tidy(c, s, e))
+        row = {"raw": (_num(c.get("start")), _num(c.get("end"))), "score": int(_num(c.get("score"))), "title": _text(c.get("title"), 100)}
+        picks.append(row)
         if len(clips) >= max_clips:
-            break
+            row["outcome"] = "not used: already have enough clips"
+            continue
+        s, e = _snap(c, lines, words, min_len, max_len, duration, long_max(max_len))
+        if e - s < min(soft_min(min_len), duration) - 1:
+            row["outcome"] = f"dropped: only {e - s:.0f} s after fitting"
+            continue
+        spans = split_parts(s, e, words, min_len, max_len)
+        if len(clips) + len(spans) > max_clips:          # the parts would not all fit: keep one clip that ends cleanly
+            s, e = _snap(c, lines, words, min_len, max_len, duration)
+            spans = [(s, e)]
+            row["note"] = "parts would not fit the clip count"
+        if any(_overlaps(a, b, clips) for a, b in spans):
+            row["outcome"] = "dropped: overlaps a better clip"
+            continue  # overlaps a better clip
+        row["spans"] = spans
+        row["outcome"] = f"kept as {len(spans)} parts" if len(spans) > 1 else "kept"
+        clips += as_parts(c, spans)
     clips.sort(key=lambda c: c["start"])
-    return clips, {"model": used_model, "tokens": tokens, "note": note}
+    return clips, {"model": used_model, "tokens": tokens, "note": note, "picks": picks}
 
 
 def find_live_clips(words, z, now, chat=None, title="", uploader="", min_len=15, max_len=60, existing=()):
@@ -348,12 +464,12 @@ def find_live_clips(words, z, now, chat=None, title="", uploader="", min_len=15,
     lines = make_lines(words, z, chat)
     if len(lines) < 3:
         return [], 0
-    prompt = build_prompt("stream", title, uploader, 2, min_len, max_len, _fmt(lines), note=LIVE_NOTE.format(now=now))
+    prompt = build_prompt("stream", title, uploader, 2, min_len, max_len, _fmt(lines), note=LIVE_NOTE.format(now=now), split=False)
     out, _model, spent = ask_ai(prompt, purpose="Live check")
     clips = []
     for c in sorted((c for c in out if isinstance(c, dict)), key=lambda c: -_num(c.get("score"))):
         s, e = _snap(c, lines, words, min_len, max_len, now)
-        if e - s < min_len - 1 or _overlaps(s, e, list(existing) + clips):
+        if e - s < soft_min(min_len) - 1 or _overlaps(s, e, list(existing) + clips):
             continue
         clips.append(_tidy(c, s, e))
     return clips, spent
@@ -367,7 +483,7 @@ def describe(text, title="", uploader=""):
         return blank
     prompt = (f"A streamer's viewer clipped this moment by hand.\nVideo title: {title or 'unknown'}\n"
               f"Channel: {uploader or 'unknown'}\n\nReturn exactly one item describing it. Set start and end to 0."
-              + RULES.format(min_len=0, max_len=0, transcript=text))
+              + rules("stream", 0, 0, text, split=False))
     try:
         out, _m, _u = ask_ai(prompt, purpose="Hand clip: title and hook")
         c = _tidy(out[0], 0, 0)
@@ -421,12 +537,12 @@ def judge_transcript(words, start, now, title="", uploader="", min_len=15, max_l
         return [], 0
     prompt = (TRANSCRIPT_JUDGE.format(title=_safe(title) or "unknown", uploader=_safe(uploader) or "unknown", start=start, now=now,
                                       n=n, must=MUST_PICK if must else NOT_MUST)
-              + RULES.format(min_len=min_len, max_len=max_len, transcript=_fmt(lines)))
+              + rules("stream", min_len, max_len, _fmt(lines), split=False))
     out, _model, spent = ask_ai(prompt, purpose="Live: words judge")
     clips = []
     for c in sorted((c for c in out if isinstance(c, dict)), key=lambda c: -_num(c.get("score"))):
         s, e = _snap(c, lines, words, min_len, max_len, now)
-        if e - s < min_len - 1 or _overlaps(s, e, list(existing) + clips):
+        if e - s < soft_min(min_len) - 1 or _overlaps(s, e, list(existing) + clips):
             continue
         clips.append(_tidy(c, s, e))
     return clips, spent

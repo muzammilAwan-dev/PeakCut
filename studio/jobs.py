@@ -896,6 +896,7 @@ def _run_job(job):
                                      job["uploader"], quota, int(o["min_len"]), int(o["max_len"]), notes.append, mode=o.get("mode", "stream"))
         tokens += ai.get("tokens", 0)
         model = ai.get("model") or model
+        trace.picks(ai.get("picks"), base, f"part {bi + 1} of {len(blocks)}")
         if ai.get("note"):
             notes.append(ai["note"])
         for c in found:
