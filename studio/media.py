@@ -459,8 +459,11 @@ def download(url: str, job_dir: Path, height=720) -> Path:
     """The whole video. Used for shorter videos, where this is quicker than fetching pieces."""
     with _youtube_guard(url), _ydl({"format": _video_format(height), "merge_output_format": "mp4",
                                     "outtmpl": str(job_dir / "source.%(ext)s")}) as ydl:
+        t0 = time.time()
         ydl.download([url])
-    return _biggest(job_dir, "source")
+    out = _biggest(job_dir, "source")
+    _note_download("whole", out, t0)
+    return out
 
 
 @_retry_with_sign_in
@@ -471,8 +474,22 @@ def download_section(url: str, out_dir: Path, stem: str, start: float, end: floa
     with _youtube_guard(url), _ydl({"format": _video_format(height), "merge_output_format": "mp4",
                "outtmpl": str(out_dir / (stem + ".%(ext)s")),
                "download_ranges": download_range_func(None, [(max(0.0, start), end)])}) as ydl:
+        t0 = time.time()
         ydl.download([url])
-    return _biggest(out_dir, stem)
+    out = _biggest(out_dir, stem)
+    _note_download("piece", out, t0, seconds=max(0.0, end - start))
+    return out
+
+
+def _note_download(kind, path, t0, seconds=0.0):
+    """How fast a download really was, so the choice between a whole video and pieces can be checked from the log."""
+    try:
+        took = max(0.01, time.time() - t0)
+        mb = path.stat().st_size / 1e6
+        applog.log("media.download", kind=kind, mb=round(mb, 1), seconds=round(took), mb_per_s=round(mb / took, 2),
+                   video_s=round(seconds) if seconds else "", x_realtime=round(seconds / took, 2) if seconds else "")
+    except OSError:
+        pass
 
 
 def find_offset(full: np.ndarray, part: np.ndarray, expected: float, search=20.0) -> float:

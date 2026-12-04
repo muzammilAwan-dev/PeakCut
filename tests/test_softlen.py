@@ -76,6 +76,33 @@ trace.picks(info["picks"], 100.0, "part 1 of 2")
 txt = (td / "trace" / "picks.txt").read_text(encoding="utf-8")
 check("picks.txt shows asked times (shifted), the outcome and the used parts", ("00:01:40.0" in txt, "kept as 3 parts" in txt, txt.count(" - ") >= 5), (True, True, True))
 
+# parts never overlap, even when the next word starts right after the cut
+w2 = [{"w": f"x{i}", "s": round(i * 0.4, 2), "e": round(i * 0.4 + 0.35, 2)} for i in range(400)]     # no pauses at all
+sp = brain.split_parts(0, 130, w2, 15, 60)
+check("parts of a talk with no pauses still do not overlap", all(sp[i][1] <= sp[i + 1][0] + 1e-6 for i in range(len(sp) - 1)), True)
+check("the real case: no overlap with the pauses test either", all(spans[i][1] <= spans[i + 1][0] + 1e-6 for i in range(len(spans) - 1)), True)
+
+# a payoff in silence: the last word, then 7 s of nothing, then talk again (the backflip in the owner's video)
+wq = [{"w": "go", "s": 1.0, "e": 1.4}, {"w": "now.", "s": 1.5, "e": 2.0}, {"w": "wow", "s": 9.4, "e": 9.8}]
+check("a long silence after the last word is let into a game clip (up to 4 s)", brain.with_tail(2.35, wq, 60, 4.0), 6.35)
+check("a podcast gets at most 1 s of it", brain.with_tail(2.35, wq, 60, 1.0), 3.35)
+check("a short pause is left alone", brain.with_tail(2.35, [{"w": "a", "s": 3.5, "e": 3.8}], 60, 4.0), 2.35)
+check("never past the end of the video", brain.with_tail(1.0, [], 3.6, 4.0) <= 3.6, True)
+check("the stretch is not counted when deciding to split", len(brain.split_parts(0, 74, words, 15, 60)), 1)
+clips, info = brain.find_clips(wq * 0 + words, db, DUR, "T", "U", max_clips=6, min_len=15, max_len=60)
+check("clips keep their end on the sentence plus a short breath when speech goes on right after", all(c["end"] - c["start"] <= 80 for c in clips), True)
+
+# the speech model's idle release
+from studio import transcribe
+transcribe._free.put(object()); transcribe._free.put(object()); transcribe._made = 2
+transcribe._last_use = 1000.0
+check("copies used recently are kept", transcribe.release_idle(now=1000.0 + 60), 0)
+check("idle copies are released and counted out", (transcribe.release_idle(now=1000.0 + 11 * 60), transcribe._made, transcribe._free.qsize()), (2, 0, 0))
+src = Path("studio/jobs.py").read_text(encoding="utf-8")
+check("a draft is fetched whole up to 2 hours, others up to 40 minutes", ("DRAFT_WHOLE_MAX = 120 * 60" in src, 'span > (DRAFT_WHOLE_MAX if job.get("draft") else LONG_VIDEO)' in src), (True, True))
+msrc = Path("studio/media.py").read_text(encoding="utf-8")
+check("downloads log their real speed", ("_note_download(\"whole\"" in msrc, "_note_download(\"piece\"" in msrc), (True, True))
+
 page = Path("web/index.html").read_text(encoding="utf-8")
 check("the page says the range is a guide", "A guide, not a wall" in page, True)
 print("ALL PASSED" if not fails else f"FAILED: {fails}"); sys.exit(1 if fails else 0)

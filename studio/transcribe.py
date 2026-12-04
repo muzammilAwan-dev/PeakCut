@@ -23,6 +23,10 @@ THREADS = int(os.environ.get("PEAKCUT_ASR_THREADS") or (4 if _CPUS >= 8 else max
 COPIES = int(os.environ.get("PEAKCUT_ASR_COPIES") or (1 if PROVIDER != "cpu" else max(1, _CPUS // THREADS) if _CPUS >= 8 else 1))
 _free: "queue.LifoQueue" = queue.LifoQueue()
 _made = 0
+# A copy of the model holds about 0.6 GB. Copies nobody has used for this long are let go (they load again in a few seconds).
+IDLE_MIN = float(os.environ.get("PEAKCUT_ASR_IDLE_MIN") or 10)
+_last_use = time.time()
+_janitor = None
 
 # The machine with the graphics card, if there is one.
 REMOTE = os.environ.get("PEAKCUT_ASR_URL", "").strip().rstrip("/")
@@ -71,6 +75,44 @@ def _make_recognizer(sherpa_onnx, d):
     )
 
 
+def release_idle(now=None):
+    """Let go of the free copies of the model if none has been used for IDLE_MIN minutes. Returns how many were released."""
+    global _made
+    if IDLE_MIN <= 0 or (now or time.time()) - _last_use < IDLE_MIN * 60:
+        return 0
+    n = 0
+    with _lock:
+        while True:
+            try:
+                _free.get_nowait()
+            except queue.Empty:
+                break
+            _made -= 1
+            n += 1
+    if n:
+        import gc
+        gc.collect()
+        applog.log("asr.released", copies=n, idle_min=IDLE_MIN)
+    return n
+
+
+def _watch():
+    while True:
+        time.sleep(60)
+        try:
+            release_idle()
+        except Exception:  # noqa: BLE001 - housekeeping must never stop anything
+            pass
+
+
+def _touch():
+    global _last_use, _janitor
+    _last_use = time.time()
+    if _janitor is None and IDLE_MIN > 0:
+        _janitor = threading.Thread(target=_watch, name="asr-idle", daemon=True)
+        _janitor.start()
+
+
 def _take():
     """A free copy of the model: one that is idle, a new one while there is room for more, else wait for one."""
     global _made
@@ -117,6 +159,7 @@ def _recognizer():
     """Kept for callers that only need the model loaded (warm-up)."""
     rec = _take()
     _free.put(rec)
+    _touch()
     return rec
 
 
@@ -181,6 +224,7 @@ def decode_pieces(pieces: list, rec=None) -> list:
         rec.decode_streams(streams)
     finally:
         _free.put(rec)
+        _touch()
     return [(list(st.result.tokens), [float(t) for t in st.result.timestamps]) for st in streams]
 
 

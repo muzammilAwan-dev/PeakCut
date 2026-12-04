@@ -340,15 +340,34 @@ def split_parts(s, e, words, min_len, max_len):
         end = _best_end(words, want - size / 3, want + size / 3, want, size / 3)
         cuts.append(end if end is not None else want)
     marks = [s] + cuts + [e]
-    out = []
+    out, prev_end = [], None
     for i in range(n):
         a = marks[i]
-        if i:                                            # a part starts on the first word after the cut, not on the cut
-            nxt = [w["s"] for w in words if w["s"] >= marks[i] - 0.05]
-            a = max(0.0, (nxt[0] if nxt else marks[i]) - 0.15)
-        b = marks[i + 1] + (0.35 if i < n - 1 else 0)
+        if i:                                            # a part starts on the first word after the cut, not on the cut,
+            nxt = [w["s"] for w in words if w["s"] >= marks[i] - 0.05]     # and never before the part before it has ended
+            a = max(prev_end, (nxt[0] if nxt else marks[i]) - 0.15)
+        b = marks[i + 1]
+        if i < n - 1:
+            nxt = [w["s"] for w in words if w["s"] >= b - 0.05]
+            b += min(0.35, max(0.05, ((nxt[0] if nxt else b + 1) - b) / 2))      # a short breath after the last word, never into the next
         out.append((round(a, 2), round(b, 2)))
+        prev_end = out[-1][1]
     return out
+
+
+TAIL_CAP = {"stream": 4.0, "podcast": 1.0}
+
+
+def with_tail(end, words, duration, cap):
+    """A game or stream moment often pays off in silence (a jump, a fall, a reaction nobody speaks over). When nothing is said
+    for a while after the last word, let the clip run on into the quiet, up to `cap` seconds, so the payoff is in it."""
+    if cap <= 0:
+        return end
+    nxt = next((w["s"] for w in words if w["s"] > end), None)
+    gap = (nxt if nxt is not None else duration) - end
+    if gap < 2.5:
+        return end
+    return round(min(duration, end + min(cap, gap - 1.0)), 2)
 
 
 def as_parts(c, spans):
@@ -452,6 +471,7 @@ def find_clips(words, db, duration, title="", uploader="", max_clips=6, min_len=
         if any(_overlaps(a, b, clips) for a, b in spans):
             row["outcome"] = "dropped: overlaps a better clip"
             continue  # overlaps a better clip
+        spans[-1] = (spans[-1][0], with_tail(spans[-1][1], words, duration, TAIL_CAP[mode_of(mode)]))
         row["spans"] = spans
         row["outcome"] = f"kept as {len(spans)} parts" if len(spans) > 1 else "kept"
         clips += as_parts(c, spans)
@@ -471,7 +491,7 @@ def find_live_clips(words, z, now, chat=None, title="", uploader="", min_len=15,
         s, e = _snap(c, lines, words, min_len, max_len, now)
         if e - s < soft_min(min_len) - 1 or _overlaps(s, e, list(existing) + clips):
             continue
-        clips.append(_tidy(c, s, e))
+        clips.append(_tidy(c, s, with_tail(e, words, now, TAIL_CAP["stream"])))
     return clips, spent
 
 
