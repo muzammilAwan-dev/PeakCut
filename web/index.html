@@ -223,7 +223,7 @@ label.sw input{appearance:none;width:38px;height:22px;border-radius:999px;backgr
 label.sw input::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
 label.sw input:checked{background:var(--brand)}label.sw input:checked::after{transform:translateX(16px)}
 label.sw small{display:block;color:var(--dim);font-size:12px;font-weight:400}
-label.ck{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 13px;border-radius:var(--r);cursor:pointer;background:#fff;border:1px solid var(--line-2);font-weight:500}
+label.ck{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:6px 13px;line-height:1.35;border-radius:var(--r);cursor:pointer;background:#fff;border:1px solid var(--line-2);font-weight:500}
 label.ck:has(input:checked){background:var(--brand-soft);border-color:var(--brand-line);color:var(--brand-ink)}
 label.ck input{accent-color:var(--brand);margin:0}
 .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:18px}
@@ -322,7 +322,7 @@ label.ck input{accent-color:var(--brand);margin:0}
 .ropt .nums{display:flex;gap:12px;flex-wrap:wrap}.ropt label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim);font-weight:600}
 .ropt input[type=number]{width:84px;padding:7px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:14px}
 .ropt .hint{font-size:12px;color:var(--faint);margin:0}
-.badge.draft{background:#FFF1D6;color:#8A5300}
+.badge.draft{background:#FFF1D6;color:#8A5300;top:40px;right:10px}
 .mode-note{font-size:12px;color:var(--faint);margin:6px 2px 0}
 .ytopts{display:grid;gap:8px;margin:12px 0;max-width:640px}.radio{display:flex;gap:10px;align-items:flex-start;background:#fff;border-radius:12px;padding:10px 12px;cursor:pointer}.radio small{display:block;color:var(--dim);font-weight:400;font-size:12.5px;margin-top:2px}.radio input{margin-top:4px}
 .lp .th video{width:100%;height:100%;object-fit:cover;display:block}
@@ -502,8 +502,19 @@ img.av{object-fit:cover}
 .allset{display:flex;gap:12px;align-items:center;padding:14px;border-radius:var(--r);background:var(--good-soft);color:var(--good);font-weight:600}
 
 /* ---------- jobs + clips */
-.job{margin-bottom:36px}
-.job-head{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;margin-bottom:14px}
+.job{margin-bottom:12px;border:1px solid var(--line);border-radius:var(--r);background:#fff}
+.job-head{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 14px}
+.jtoggle{all:unset;box-sizing:border-box;flex:1;min-width:0;display:flex;align-items:center;gap:12px;cursor:pointer;border-radius:10px;padding:2px}
+.jtoggle:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.jtoggle .chev{flex:none;width:20px;height:20px;color:var(--dim);transition:transform .18s ease}
+.jtoggle[aria-expanded="false"] .chev{transform:rotate(-90deg)}
+.jtoggle:hover h3{text-decoration:underline;text-decoration-color:var(--brand-line)}
+.jacts{display:flex;gap:4px;align-items:center;flex:none}
+.jmeta{padding:0 14px 10px}
+.jbody{padding:2px 14px 16px;border-top:1px solid var(--line)}
+.jbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 0 14px}
+.jbar .lbl{font-size:13px;color:var(--dim);font-weight:500;margin-right:2px}
+.jbar .grow{flex:1}
 .jt{display:flex;gap:14px;align-items:center;min-width:0}
 .jthumb{position:relative;flex:none;width:128px;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:var(--muted);display:grid;place-items:center;color:var(--faint)}
 .jthumb img{width:100%;height:100%;object-fit:cover;display:block}
@@ -514,9 +525,9 @@ img.av{object-fit:cover}
 .bar{height:6px;background:var(--muted);border-radius:999px;overflow:hidden;margin:6px 0}
 .bar i{display:block;height:100%;background:var(--brand);border-radius:999px;transition:width .8s ease}
 .err{color:var(--bad);font-size:13px;overflow-wrap:anywhere;margin:6px 0}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(188px,224px));justify-content:start;gap:16px}   /* cards never stretch: about the size of a shelf of Shorts */
 .clip{background:#fff;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;display:flex;flex-direction:column}
-.shot{position:relative;aspect-ratio:9/16;background:#17110E;border:0;padding:0;cursor:pointer;display:block;width:100%;overflow:hidden}
+.shot{position:relative;aspect-ratio:9/14;background:#17110E;border:0;padding:0;cursor:pointer;display:block;width:100%;overflow:hidden}
 .shot img{width:100%;height:100%;object-fit:cover;display:block}
 .shot .veil{position:absolute;left:10px;bottom:10px}
 .veil span{width:34px;height:34px;border-radius:50%;background:var(--brand);display:grid;place-items:center;color:var(--brand-ink)}
@@ -533,7 +544,7 @@ img.av{object-fit:cover}
 .selck:hover{background:var(--brand-soft)}
 .selck input{width:16px;height:16px;accent-color:var(--brand);cursor:pointer;margin:0}
 .clip.picked{border-color:var(--brand)}
-#selbar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;display:none;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;
+#selbar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);width:max-content;z-index:60;display:none;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;
   max-width:calc(100vw - 24px);padding:10px 12px 10px 18px;border-radius:14px;background:#1F140D;color:#FFF4EA;font-size:14px;border:1px solid rgba(255,178,122,.25)}
 #selbar.on{display:flex}
 #selbar b{font-weight:700;margin-right:6px}
@@ -546,6 +557,14 @@ img.av{object-fit:cover}
 .danger-card{border-color:#F3C9C4}
 .danger-card h2{color:var(--bad)}
 .clip-foot{display:flex;gap:4px;align-items:center;margin-top:auto;padding-top:8px}
+.clip-act{display:flex;gap:6px;padding-top:6px}
+.clip-act .btn{flex:1 1 0;min-width:0;padding:0 8px}
+.clip.failed{border-color:#F3C9C4;background:#FFFAF9;align-self:start}
+.clip.failed .fx{display:flex;gap:10px;align-items:flex-start;padding:14px 14px 0;color:var(--bad)}
+.clip.failed .fx svg{flex:none;width:20px;height:20px;margin-top:1px}
+.clip.failed .fx b{display:block;font-size:14px}
+.clip.failed .fx span{display:block;font-size:12px;color:var(--dim);overflow-wrap:anywhere;margin-top:2px}
+.clip.failed .meta{font-size:12px;color:var(--dim)}
 
 /* ---------- live */
 .livecard{background:#fff;border:1px solid #F4C9CD;border-radius:var(--r);padding:20px;margin-bottom:28px}
@@ -596,16 +615,20 @@ a.lnk{color:var(--brand-ink);text-decoration:none;font-weight:600}
 
 /* ---------- dialogs + toasts */
 dialog{border:1px solid var(--line);background:#fff;color:var(--text);border-radius:var(--r-lg);padding:0;max-width:calc(100vw - 32px)}
+#clipdlg{overflow:clip}   /* the editor scrolls its own panel, so the close button always stays in view */
 dialog::backdrop{background:rgba(14,12,11,.42);animation:fadein .16s ease}
 .dlg{padding:24px;width:450px;max-width:100%;display:flex;flex-direction:column;gap:14px}
 .dlg h2{font-size:18px;font-weight:600;color:var(--brand-ink)}
 .dlg-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:4px}
-.editor{display:grid;grid-template-columns:minmax(240px,340px) minmax(300px,450px);max-height:calc(100vh - 48px)}
+.editor{display:grid;grid-template-columns:minmax(240px,340px) minmax(300px,450px);grid-template-rows:minmax(0,1fr);height:min(calc(100vh - 48px),780px);position:relative}   /* a fixed height: the panel scrolls, the picture stays whole */
+.dhead{display:flex;align-items:flex-start;padding-right:40px}
+.editor>[data-act=closedlg]{position:absolute;top:12px;right:12px;z-index:3;background:#fff;border:1px solid var(--line-2);border-radius:50%;width:34px;height:34px;padding:0}
 .editor .stage{background:#17110E;display:grid;place-items:center;position:relative;min-height:320px}
 .editor .stage .pvtag{position:absolute;left:10px;top:10px;background:rgba(23,17,14,.82);color:#fff;font-size:12px;padding:4px 9px;border-radius:99px}
 .editor .stage .pvtag button{all:unset;cursor:pointer;margin-left:8px;text-decoration:underline}
 .editor video,.editor .stage img{width:100%;max-height:calc(100vh - 48px);aspect-ratio:9/16;object-fit:contain;display:block}
 .editor .panel{padding:22px;overflow:auto;display:flex;flex-direction:column;gap:14px}
+.editor .panel>*{flex-shrink:0}
 .editor h3{font-size:13px;font-weight:600;color:var(--dim);margin-top:6px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 #toasts{position:fixed;right:20px;bottom:20px;display:flex;flex-direction:column;gap:8px;z-index:50}
@@ -754,7 +777,8 @@ dialog[open]{animation:fadein .16s ease}
   .topbar{padding:10px 16px;min-height:52px}
   .hero{padding:32px 16px 40px}
   .content{padding:20px 16px 56px}
-  .editor{grid-template-columns:1fr;overflow:auto}.editor video{max-height:52vh}
+  .editor{grid-template-columns:1fr;grid-template-rows:none;height:auto;max-height:calc(100vh - 48px);overflow:auto}.editor video{max-height:52vh}
+  .jthumb{width:72px}.job-head{padding:8px 10px}.jbody{padding:2px 10px 14px}.jbar .grow{display:none}
 }
 @media (max-width:560px){.composer-bar .btn.primary{width:100%;height:42px}.topbar #actions .btn{height:34px;padding:0 10px;font-size:13px}.topbar h1{font-size:17px}.hero{padding:40px 14px 28px}.hero h2{font-size:26px}.hint{display:none}.tiles{gap:10px}.tile{padding:14px}.two{grid-template-columns:1fr}}
 /* ---------- guided tour: dims the page, cuts a soft-moving hole around what each step talks about */
@@ -1381,7 +1405,7 @@ function drawAdd(variant) {
         <button type="button" data-seg="o_captions" data-v="hi" aria-pressed="${c?.captions === "hi"}">Hindi or Urdu<small>Reads YouTube's Hindi or Urdu captions</small></button>
         <button type="button" data-seg="o_captions" data-v="spoken" aria-pressed="${c?.captions === "spoken"}">Other<small>The language YouTube reports</small></button></div>
         <p class="mode-note">A YouTube video can have several caption tracks. This picks the one ViralCut reads (the video's own, never a machine translation).</p>
-        <p class="mode-note">Every video in the list can also get its own settings: press <b>Settings</b> on its row.</p></div>
+        <p class="mode-note">These settings apply to every video in the list. Add a second video and each row gets <b>Own settings</b> for anything that should differ.</p></div>
       <div class="ob wide"><div class="ot">Clips</div><div class="nsteps">
         ${stepper("o_max", "How many", c?.max_clips ?? 6, 1, 20, 1, "")}
         ${stepper("o_min", "Shortest", c?.min_len ?? 15, 5, 120, 5, "s")}
@@ -1534,9 +1558,12 @@ function rowOptsHtml(it, kind) {
 }
 function rowHtml(A, {id, kind, thumb, len, title, sub, side, bar}) {
   const it = rowItem(id) || {id};
+  // With one video, Options (above) already is its settings. A video of its own gets "Own settings" only when there are several,
+  // or when it already has some (so they can still be seen and changed).
+  const several = A.links.filter(l => l.info).length + A.files.length > 1, mine = !!rowSummary(it);
   return `<div class="lp" data-row="${id}"><div class="th">${thumb}${len ? `<span class="du">${len}</span>` : ""}</div>
     <div class="tx"><b title="${esc(title)}">${esc(title)}</b><span>${sub}</span>${rowSummary(it)}</div>${side || ""}
-    ${A.busy ? "" : `<button type="button" class="opt ${it.open ? "on" : ""}" data-act="rowopts" data-id="${id}" aria-expanded="${!!it.open}" title="Settings for this video only">${ic("sliders")}Settings</button>`}
+    ${A.busy || !(several || mine || it.open) ? "" : `<button type="button" class="opt ${it.open ? "on" : ""}" data-act="rowopts" data-id="${id}" aria-expanded="${!!it.open}" title="Different settings for this video only. The others use Options.">${ic("sliders")}Own settings</button>`}
     ${A.busy ? "" : `<button type="button" class="rm" data-rm="${kind}" data-id="${id}" aria-label="Remove ${esc(title)}">${ic("x")}</button>`}
     ${bar != null ? `<i class="pbar" style="width:${bar}%"></i>` : ""}</div>${it.open && !A.busy ? rowOptsHtml(it, kind) : ""}`;
 }
@@ -1729,15 +1756,31 @@ function postPills(c) {
     return p.url ? `<a class="pill ${cls}" href="${esc(p.url)}" target="_blank" rel="noopener">${txt}</a>` : `<span class="pill ${cls}" title="${esc(p.error || "")}">${txt}</span>`;
   }).join("");
 }
-function clipHtml(j, c) {
+function clipH(j, c) { return Number(c.quality) || (c.draft ? 480 : Number(j.options?.quality) || 720); }
+function clipHtml(j, c, i) {
   const m = `/media/${j.id}/`, a = `data-j="${j.id}" data-c="${esc(c.id)}"`;
-  const body = c.status === "done" ? `<img src="${m}${esc(c.cover)}?v=${c.version}" alt="" loading="lazy"><span class="veil"><span>${ic("play")}</span></span>`
-    : c.status === "error" ? `<span class="making" style="animation:none;color:var(--bad);background:var(--bad-soft)">Could not make this clip. Open it to try again.</span>`
-    : `<span class="making">${c.status === "rendering" ? "Making this clip…" : "Waiting its turn…"}</span>`;
   const key = `c:${j.id}:${c.id}`, busyClip = c.status === "queued" || c.status === "rendering";
+  if (c.status === "error") {
+    const why = String(c.error || "Something went wrong while making it.");
+    return `<article class="clip failed ${sel().has(key) ? "picked" : ""}">
+      <div class="fx">${ic("warn")}<div><b>Could not make this clip</b><span title="${esc(why)}">${esc(why.length > 140 ? why.slice(0, 137) + "…" : why)}</span></div></div>
+      <div class="clip-body"><div class="hook">${esc(c.hook || "Untitled clip")}</div>
+        <div class="meta">${c.score ? "Score " + esc(c.score) + " · " : ""}${fmt(c.end - c.start)}</div>
+        <div class="clip-foot"><label class="selck" title="Select this clip"><input type="checkbox" data-sel="${key}" ${sel().has(key) ? "checked" : ""} aria-label="Select this clip"></label>
+          <button class="btn sm icon ghost" data-act="delclip" ${a} title="Delete this clip" aria-label="Delete this clip">${ic("trash")}</button>
+          <span class="grow"></span></div>
+        <div class="clip-act"><button class="btn sm" data-act="openclip" ${a} title="Change the times or text first">Edit</button>
+          <button class="btn sm primary" data-act="retryclip" ${a} title="Try to make this clip again">${ic("scissors")}Try again</button></div></div></article>`;
+  }
+  const body = c.status === "done" ? `<img src="${m}${esc(c.cover)}?v=${c.version}" alt="" loading="lazy"><span class="veil"><span>${ic("play")}</span></span>`
+    : `<span class="making">${c.status === "rendering" ? "Making this clip…" : "Waiting its turn…"}</span>`;
+  const h = clipH(j, c), canUp = c.status === "done" && !!j.source?.url, up720 = canUp && h < 700, up1080 = canUp && h < 1000;
+  const acts = [c.status === "done" && !c.draft ? `<button class="btn sm primary" data-act="openclip" ${a}>${ic("send")}Post</button>` : "",
+    up720 ? `<button class="btn sm" data-act="clipfinal" data-q="720" ${a} title="Fetch this part of the video in 720p and make the clip again" aria-label="Make this clip in 720p">${ic("up")}720p</button>` : "",
+    up1080 ? `<button class="btn sm" data-act="clipfinal" data-q="1080" ${a} title="Fetch this part of the video in 1080p and make the clip again" aria-label="Make this clip in 1080p">${ic("up")}1080p</button>` : ""].join("");
   return `<article class="clip ${sel().has(key) ? "picked" : ""}">
     <button class="shot" data-act="openclip" ${a} aria-label="Open clip: ${esc(c.title || c.hook)}">${body}
-      <span class="badge l ${scoreCls(c.score)}" title="AI score">${c.score || "Hand"}</span><span class="badge r">${fmt(c.end - c.start)}</span>${c.draft ? `<span class="badge draft" title="A quick small version. Make it in full quality when you are happy with it.">Draft</span>` : ""}</button>
+      <span class="badge l ${scoreCls(c.score)}" title="AI score">${c.score || "Hand"}</span><span class="badge r">${fmt(c.end - c.start)}</span>${c.draft ? `<span class="badge draft" title="A quick small version. Make it 720p or 1080p when you are happy with it.">Draft</span>` : h >= 1000 ? `<span class="badge draft" title="Made in 1080p">1080p</span>` : ""}</button>
     <div class="clip-body">
       <div class="hook">${esc(c.hook || "Untitled clip")}</div>
       <div class="ttl">${esc(c.title)}</div>
@@ -1748,12 +1791,10 @@ function clipHtml(j, c) {
         ${c.status === "done" ? `<a class="btn sm icon ghost" href="${m}${esc(c.file)}?download=1" title="Download" aria-label="Download">${ic("down")}</a>` : ""}
         <button class="btn sm icon ghost" data-act="copy" ${a} title="Copy post text" aria-label="Copy post text">${ic("copy")}</button>
         ${c.can_undo && !busyClip ? `<button class="btn sm ghost" data-act="undoclip" ${a} title="Go back to the version before your last edit">Undo edit</button>` : ""}
-        ${busyClip ? "" : `<button class="btn sm icon ghost" data-act="delclip" ${a} title="Delete this clip" aria-label="Delete this clip">${ic("trash")}</button>`}
         <span class="grow"></span>
-        ${c.status === "done" && c.draft ? `<button class="btn sm" data-act="clipfinal" ${a} title="Fetch this part of the video in ${j.options?.quality || 720}p and make the clip again">${ic("up")}Make ${j.options?.quality || 720}p</button>` : ""}
-        ${c.status === "done" && j.source?.url && (c.quality || (c.draft ? 480 : j.options?.quality || 720)) < 1000 && !(c.draft && (j.options?.quality || 720) >= 1080) ? `<button class="btn sm" data-act="clipfinal" data-q="1080" ${a} title="Fetch this part of the video in 1080p and make the clip again">${ic("up")}Make 1080p</button>` : ""}
-        ${c.status === "done" && !c.draft ? `<button class="btn sm" data-act="openclip" ${a}>${ic("send")}Post</button>` : ""}
+        ${busyClip ? "" : `<button class="btn sm icon ghost" data-act="delclip" ${a} title="Delete this clip" aria-label="Delete this clip">${ic("trash")}</button>`}
       </div>
+      ${acts ? `<div class="clip-act" role="group" aria-label="Clip actions">${acts}</div>` : ""}
     </div></article>`;
 }
 function spark(vals, cls, lo, hi) { return `<div class="spark ${cls}">${vals.map(v => `<i style="height:${Math.max(4, Math.min(100, (v - lo) / (hi - lo) * 100))}%"></i>`).join("")}</div>`; }
@@ -1784,25 +1825,39 @@ function liveHtml(j) {
     </div>${j.error ? `<div class="err">${esc(j.error)}</div>` : ""}</div>
     ${j.clips.length ? `<div class="grid" style="margin-bottom:28px">${[...j.clips].reverse().map(c => clipHtml(j, c)).join("")}</div>` : ""}`;
 }
-function jobHtml(j) {
+const JOPEN = (() => { try { return JSON.parse(localStorage.getItem("jopen") || "{}") || {}; } catch { return {}; } })();
+function jobOpen(j, idx) {      // a video's clips are shown or hidden like an answer in a list of questions; the newest one starts open
+  if (JOPEN[j.id] !== undefined) return !!JOPEN[j.id];
+  return idx === 0 || j.status === "queued" || j.status === "running";
+}
+function jobHtml(j, idx = 0) {
   if (j.status === "live") return liveHtml(j);
   const busy = j.status === "queued" || j.status === "running";
+  const open = jobOpen(j, idx);
   const who = !creatorId() && j.creator ? S.creators.find(c => c.id === j.creator)?.name : "";
-  const meta = [who, j.uploader, j.duration ? fmt(j.duration) + " long" : "", j.clips.length ? j.clips.length + (j.clips.length === 1 ? " clip" : " clips") : "",
+  const bad = j.clips.filter(c => c.status === "error").length;
+  const meta = [who, j.uploader, j.duration ? fmt(j.duration) + " long" : "", j.clips.length ? j.clips.length + (j.clips.length === 1 ? " clip" : " clips") + (bad ? ` (${bad} failed)` : "") : "",
                 j.took ? "made in " + fmt(j.took) : "", j.kind === "live" ? "recording, " + j.stage.toLowerCase() : ""].filter(Boolean).map(esc).join(" · ");
   const pic = j.thumb ? `<img src="/media/${esc(j.id)}/thumb.jpg" alt="" loading="lazy">` : ic(j.source?.type === "file" ? "film" : "link");
-  return `<div class="job-head"><div class="jt"><span class="jthumb">${pic}${j.duration ? `<span class="du">${fmt(j.duration)}</span>` : ""}</span><div style="min-width:0"><h3>${esc(j.title || j.source.name)}</h3><p class="sub">${meta}</p></div></div>
-      <div class="row" style="flex-wrap:nowrap;gap:4px">${busy && j.kind !== "live" ? `<button class="btn sm" data-act="stopjob" data-j="${j.id}" title="Stop this video">Stop</button>` : busy ? "" : `
-        ${j.clips.some(c => c.draft && c.status === "done") ? `<button class="btn sm" data-act="finalall" data-j="${j.id}" title="Fetch the video in ${j.options?.quality || 720}p and make every draft clip again">${ic("up")}Make all ${j.options?.quality || 720}p</button>` : ""}${j.status === "done" && j.source?.url && j.clips.some(c => c.status === "done" && (c.quality || (c.draft ? 480 : j.options?.quality || 720)) < 1000) ? `<button class="btn sm" data-act="finalall" data-q="1080" data-j="${j.id}" title="Fetch the video in 1080p and make every clip again that is smaller">${ic("up")}Make all 1080p</button>` : ""}
-        ${j.kind !== "live" && j.status !== "queued" ? `<a class="btn sm ghost" href="/api/jobs/${j.id}/trace" download title="A zip with the transcript (with times) and every question sent to the AI with its reply, to check by hand">Transcript and AI log</a>` : ""}
-        ${j.source?.type === "url" && j.kind !== "live" ? `<button class="btn sm ghost" data-act="again" data-j="${j.id}" title="Put this link back in the box with settings to change">Make again…</button>` : ""}
-        ${j.clips.some(c => c.status === "done") ? `<button class="btn sm icon ghost" data-act="dlall" data-j="${j.id}" title="Download all clips of this video" aria-label="Download all clips of this video">${ic("down")}</button>` : ""}
+  const done = j.clips.filter(c => c.status === "done"), canUp = !busy && j.status === "done" && !!j.source?.url;
+  const low = q => canUp && done.some(c => clipH(j, c) < q * 0.9);
+  const hasClips = j.clips.length > 0;
+  return `<div class="job-head"><button type="button" class="jtoggle" data-act="jtoggle" data-j="${j.id}" aria-expanded="${open}" ${hasClips ? "" : "disabled"} title="${open ? "Hide" : "Show"} the clips of this video">
+        ${hasClips ? ic("caret").replace("<svg", '<svg class="chev"') : ""}<span class="jthumb">${pic}${j.duration ? `<span class="du">${fmt(j.duration)}</span>` : ""}</span><span style="min-width:0"><h3>${esc(j.title || j.source.name)}</h3><p class="sub">${meta}</p></span></button>
+      <div class="jacts">${busy && j.kind !== "live" ? `<button class="btn sm" data-act="stopjob" data-j="${j.id}" title="Stop this video">Stop</button>` : busy ? "" : `
+        ${done.length ? `<button class="btn sm icon ghost" data-act="dlall" data-j="${j.id}" title="Download all clips of this video" aria-label="Download all clips of this video">${ic("down")}</button>` : ""}
         <button class="btn sm icon ghost" data-act="deljob" data-j="${j.id}" title="Delete" aria-label="Delete this video and its clips">${ic("trash")}</button>
         <label class="selck" title="Select this video and its clips"><input type="checkbox" data-sel="j:${j.id}" ${sel().has("j:" + j.id) ? "checked" : ""} aria-label="Select this video"></label>`}</div></div>
-    ${busy ? `<div class="bar"><i style="width:${Math.round(j.progress * 100)}%"></i></div><p class="sub">${esc(j.stage)} · ${Math.round(j.progress * 100)}%</p>` : ""}
-    ${j.status === "done" && !j.clips.length ? `<p class="sub">${esc(j.stage)}</p>` : ""}
-    ${j.error ? `<div class="err">${esc(j.error)}${j.error.startsWith("Stopped by you") ? "" : `<button class="rep" data-act="report" data-ctx="${esc("Video failed: " + (j.title || j.source.name || "") + " | " + j.error)}">Report this</button>`}</div>` : ""}${j.ai?.note ? `<p class="sub">${esc(j.ai.note)}</p>` : ""}
-    ${j.clips.length ? `<div class="grid">${j.clips.map(c => clipHtml(j, c)).join("")}</div>` : ""}`;
+    ${busy ? `<div class="jmeta"><div class="bar"><i style="width:${Math.round(j.progress * 100)}%"></i></div><p class="sub">${esc(j.stage)} · ${Math.round(j.progress * 100)}%</p></div>` : ""}
+    ${j.status === "done" && !j.clips.length ? `<div class="jmeta"><p class="sub">${esc(j.stage)}</p></div>` : ""}
+    ${j.error ? `<div class="jmeta"><div class="err">${esc(j.error)}${j.error.startsWith("Stopped by you") ? "" : `<button class="rep" data-act="report" data-ctx="${esc("Video failed: " + (j.title || j.source.name || "") + " | " + j.error)}">Report this</button>`}</div></div>` : ""}${j.ai?.note ? `<div class="jmeta"><p class="sub">${esc(j.ai.note)}</p></div>` : ""}
+    ${hasClips && open ? `<div class="jbody">
+      ${busy ? "" : `<div class="jbar">
+        ${low(1000) ? `<span class="lbl">Make clips sharper:</span>${low(700) ? `<button class="btn sm" data-act="finalall" data-q="720" data-j="${j.id}" title="Fetch the video in 720p and make every smaller clip again">${ic("up")}All 720p</button>` : ""}<button class="btn sm" data-act="finalall" data-q="1080" data-j="${j.id}" title="Fetch the video in 1080p and make every smaller clip again">${ic("up")}All 1080p</button>` : ""}
+        <span class="grow"></span>
+        ${j.kind !== "live" && j.status !== "queued" ? `<a class="btn sm ghost" href="/api/jobs/${j.id}/trace" download title="A zip with the transcript (with times) and every question sent to the AI with its reply, to check by hand">Transcript and AI log</a>` : ""}
+        ${j.source?.type === "url" && j.kind !== "live" ? `<button class="btn sm ghost" data-act="again" data-j="${j.id}" title="Put this link back in the box with settings to change">Make again…</button>` : ""}</div>`}
+      <div class="grid">${j.clips.map((c, i) => clipHtml(j, c, i)).join("")}</div></div>` : ""}`;
 }
 /* ---- selecting several videos and clips: delete or download them together */
 const sel = () => (S.sel = S.sel || new Set());
@@ -1830,8 +1885,8 @@ function drawSelBar() {
   put(bar, `<b>${n} selected</b>
     <button class="btn sm" data-act="selall">Select all</button>
     <button class="btn sm primary" data-act="seldl" ${dl ? "" : "disabled"}>${ic("down")}Download${dl ? ` ${dl} clip${dl === 1 ? "" : "s"}` : ""}</button>
+    <button class="btn sm" data-act="selhd" data-q="720" ${dl ? "" : "disabled"} title="Fetch these clips from the video in 720p and make them again (the ones that are smaller)">${ic("up")}Make 720p</button>
     <button class="btn sm" data-act="selhd" data-q="1080" ${dl ? "" : "disabled"} title="Fetch these clips from the video in 1080p and make them again (the ones that are smaller)">${ic("up")}Make 1080p</button>
-    <button class="btn sm" data-act="selhd" data-q="720" ${dl ? "" : "disabled"} title="Make the selected draft clips in 720p">${ic("up")}720p</button>
     <button class="btn sm danger" data-act="seldel">${ic("trash")}Delete</button>
     <button class="btn sm" data-act="selclear">Cancel</button>`);
 }
@@ -1872,7 +1927,7 @@ function drawJobs() {
     let el = $(`section[data-job="${j.id}"]`, root);
     if (!el) { el = document.createElement("section"); el.className = "job"; el.dataset.job = j.id; }
     if (root.children[i] !== el) root.insertBefore(el, root.children[i] || null);
-    put(el, jobHtml(j));
+    put(el, jobHtml(j, i));
   });
 }
 
@@ -2250,8 +2305,8 @@ function drawClipDlg(full) {
   if (full) {
     dlg.innerHTML = `<div class="editor"><div class="stage" id="stage">${stage}</div>
       <div class="panel">
-        <div class="job-head" style="margin:0"><div><span class="badge ${scoreCls(c.score)}" style="position:static">${c.judges ? "Words " + c.judges.words + (c.judges.reaction ? " · Reaction " + c.judges.reaction : "") : c.score ? "Score " + c.score : "Clipped by hand"}</span>
-          <p class="sub" style="margin-top:8px">${esc(c.reason || "")}</p></div><button class="btn icon ghost" data-act="closedlg" aria-label="Close">${ic("x")}</button></div>
+        <div class="dhead"><div><span class="badge ${scoreCls(c.score)}" style="position:static">${c.judges ? "Words " + c.judges.words + (c.judges.reaction ? " · Reaction " + c.judges.reaction : "") : c.score ? "Score " + c.score : "Clipped by hand"}</span>
+          <p class="sub" style="margin-top:8px">${esc(c.reason || "")}</p></div></div>
         <h3>On the video</h3>
         <label class="f">Big text<input data-f="hook" value="${esc(c.hook)}"></label>
         <div class="two"><label class="f">Caption style<select data-f="style">${opts(S.status.styles, c.style)}</select></label>
@@ -2272,7 +2327,7 @@ function drawClipDlg(full) {
         <div class="row" style="margin-top:auto;padding-top:8px;border-top:1px solid var(--line)">
           ${c.status === "done" ? `<a class="btn" href="${m}${esc(c.file)}?download=1">${ic("down")}Download</a>` : ""}
           <button class="btn" data-act="copy" data-j="${j.id}" data-c="${esc(c.id)}">${ic("copy")}Copy post text</button></div>
-      </div></div>`;
+      </div><button class="btn icon ghost" data-act="closedlg" aria-label="Close">${ic("x")}</button></div>`;
   } else if (D.sig !== sig) $("#stage").innerHTML = stage;
   D.sig = sig;
   put($("#dposts"), postPills(c));
@@ -2475,6 +2530,18 @@ document.addEventListener("click", async e => {
     if (a === "extcopy") { try { await navigator.clipboard.writeText($("#ext_token").value); toast("Copied.", "ok"); } catch { $("#ext_token").select(); toast("Press Ctrl+C to copy.", "ok"); } return; }
     if (a === "extreset") { if (!(await ask("Make a new key?", "The extension stops working until you paste the new key into it.", "Make new key"))) return; await send("/api/ext/token/reset", {}); await drawSettings(); return toast("New key made.", "ok"); }
     if (a === "rowopts") { const it = rowItem(d.id); if (it) { it.open = !it.open; drawAtt(); } return; }
+    if (a === "jtoggle") {
+      const el = b.closest("section[data-job]"), j = jobOf(d.j); if (!el || !j) return;
+      JOPEN[d.j] = b.getAttribute("aria-expanded") !== "true";
+      try { localStorage.setItem("jopen", JSON.stringify(JOPEN)); } catch {}
+      put(el, jobHtml(j, [...el.parentElement.children].indexOf(el)));
+      return;
+    }
+    if (a === "retryclip") {
+      b.disabled = true;
+      try { await send(`/api/jobs/${d.j}/clips/${d.c}/render`, {}); toast("Making the clip again…", "ok"); } catch (e) { b.disabled = false; throw e; }
+      return tick();
+    }
     if (a === "clipfinal" || a === "finalall") {
       b.disabled = true;
       try { const q = d.q ? {quality: Number(d.q)} : {}; await send(`/api/jobs/${d.j}/final`, a === "clipfinal" ? {clips: [d.c], ...q} : q); toast("Fetching the " + (d.q ? d.q + "p" : "full-quality") + " video for " + (a === "clipfinal" ? "this clip" : "your clips") + ".", "ok"); }
