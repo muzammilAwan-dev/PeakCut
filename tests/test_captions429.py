@@ -1,6 +1,6 @@
 """YouTube's subtitle files often answer 429 (too many requests). Wait and retry, remember what was fetched, and never make clips
 from a language our own speech model cannot read. No network."""
-import contextlib, io, json, os, sys, tempfile
+import contextlib, io, json, os, re, sys, tempfile
 from pathlib import Path
 DATA = Path(tempfile.mkdtemp(prefix="pc-cap-"))
 os.environ["PEAKCUT_DATA"] = str(DATA)
@@ -70,7 +70,7 @@ check("English with no captions: our own model", media.youtube_words("https://yo
 # the job stops with that message instead of making clips from wrong words
 from studio import jobs
 src = inspect_src = Path("studio/jobs.py").read_text(encoding="utf-8")
-check("the job lets that error through and the others fall back", "except media.CaptionsUnavailable:\n            raise" in src, True)
+check("the job lets that error through and the others fall back", re.search(r"except media.CaptionsUnavailable:\n\s+raise", src) is not None, True)
 # how a long video is taken in
 from studio import jobs
 hr = 3600 * 16000

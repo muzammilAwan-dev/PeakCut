@@ -455,9 +455,27 @@ def download_audio(url: str, job_dir: Path, on_progress=None) -> Path:
 
 
 @_retry_with_sign_in
-def download(url: str, job_dir: Path, height=720) -> Path:
-    """The whole video. Used for shorter videos, where this is quicker than fetching pieces."""
-    with _youtube_guard(url), _ydl({"format": _video_format(height), "merge_output_format": "mp4",
+def progress_fraction(d: dict, best: float = 0.0) -> float:
+    """yt-dlp's progress report -> how much of the download is done (0..1). Never goes backwards (video and sound come as two files)."""
+    try:
+        total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
+        got = d.get("downloaded_bytes") or 0
+        if d.get("status") == "finished" or not total:
+            return best
+        return max(best, min(0.99, got / total))
+    except (TypeError, ValueError):
+        return best
+
+
+def download(url: str, job_dir: Path, height=720, on_progress=None) -> Path:
+    """The whole video. Used for shorter videos, where this is quicker than fetching pieces. on_progress(0..1) is called as it arrives."""
+    best = [0.0]
+
+    def hook(d):
+        best[0] = progress_fraction(d, best[0])
+        if on_progress:
+            on_progress(best[0])
+    with _youtube_guard(url), _ydl({"format": _video_format(height), "merge_output_format": "mp4", "progress_hooks": [hook],
                                     "outtmpl": str(job_dir / "source.%(ext)s")}) as ydl:
         t0 = time.time()
         ydl.download([url])

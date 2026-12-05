@@ -11,7 +11,7 @@ import traceback
 import uuid
 from pathlib import Path
 
-from . import applog, brain, config, creators, trace, ctx, load, media, render, roman, safe, transcribe, usage
+from . import applog, brain, config, creators, trace, ctx, load, media, render, roman, safe, subs, transcribe, usage
 
 class _FairQueue:
     """Whose video is next. Each person has their own line and the lines take turns, so someone who adds ten
@@ -108,7 +108,7 @@ _lock = threading.RLock()
 on_clip_ready: list = []   # callbacks (job, clip), run once when a clip first finishes
 
 DEFAULTS = {"max_clips": 6, "min_len": 15, "max_len": 60, "style": "bounce", "layout": "blur", "quality": 720,
-            "mode": "stream", "captions": media.CAPTION_DEFAULT, "draft": True, "range_start": None, "range_end": None}
+            "mode": "stream", "captions": media.CAPTION_DEFAULT, "draft": True, "range_start": None, "range_end": None, "subs": None}
 DRAFT_HEIGHT = 480      # the first look at a link-based video is downloaded this small; the clips you keep are fetched again at "quality"
 
 
@@ -128,6 +128,9 @@ def clean_options(options) -> dict:
             v = brain.mode_of(v)
         elif k == "captions":                    # which language to read: en, hi (Hindi or Urdu) or spoken
             v = media.caption_choice(v)
+        elif k == "subs":                        # the id of subtitles the person added (studio/subs.py)
+            if not (isinstance(v, str) and subs._ID.fullmatch(v)):
+                continue
         elif k == "draft":
             v = v is True or str(v).strip().lower() in ("1", "true", "yes", "on")
         elif k == "style":
@@ -589,6 +592,19 @@ def finalize_clip(job, clip):
     save(job)
 
 
+def _video_progress(job, p):
+    """The page shows how much of the video has arrived (only when it moved by 2 points: every change is a save)."""
+    pct = int(p * 100)
+    if pct - job.get("video_pct", -5) >= 2:
+        _set(job, video_pct=pct)
+
+
+def _wait(job, clip, what):
+    """What a clip that is not being cut yet is waiting for: "line" (a free worker), "video" (the download), "words" (our own check of what is said)."""
+    clip["wait"] = what
+    save(job)
+
+
 def render_one(job, clip, words):
     d = Path(job["dir"])
     trace.use(d)
@@ -744,7 +760,7 @@ def _run_job(job):
         span = (o["range_end"] or meta["duration"]) - (o["range_start"] or 0)
         pieces = span > (DRAFT_WHOLE_MAX if job.get("draft") else LONG_VIDEO) or meta["duration"] <= 0
         if not pieces:  # shorter video: fetch all of it in the background while the audio is worked on
-            video = fetch.submit(media.download, src["url"], d, _height(job))
+            video = fetch.submit(media.download, src["url"], d, _height(job), lambda p: _video_progress(job, p))
         audio_file = media.download_audio(src["url"], d, lambda p: _set(job, progress=0.03 + 0.1 * p))
     else:
         pieces, audio_file = False, Path(src["path"])
@@ -779,26 +795,30 @@ def _run_job(job):
                 except Exception as e:  # noqa: BLE001 - sites sometimes refuse a download
                     notes.append(f"Video download refused once ({str(e)[-80:]}), retrying")
                     try:
-                        path = media.download(src["url"], d, _height(job))
+                        path = media.download(src["url"], d, _height(job), lambda p: _video_progress(job, p))
                     except Exception as e2:  # noqa: BLE001
                         notes.append(f"Whole-video download failed ({str(e2)[-80:]}), fetching clip parts instead")
                 if path:
                     info = media.probe(path)
                     job.update(source_path=str(path), width=info["width"], height=info["height"])
                 vstate["path"] = path
+                job.pop("video_pct", None)
             return vstate["path"]
 
     exact = {}      # clip id -> (from, to, words): our own model's words for just that clip
 
     def make(clip, words_now):
         tm, parts = applog.Timer(), {}
+        if src["type"] == "url":
+            _wait(job, clip, "video")
         if src["type"] == "url" and (pieces or not whole_video()):
             _fetch_piece(job, clip, audio)
         parts["wait_for_video_ms"] = tm.ms()
-        if clip["status"] != "error" and yt and yt[1].lower().startswith("en"):
+        if clip["status"] != "error" and yt and yt[2] != "uploaded" and yt[1].lower().startswith("en"):
             # The clip was found with YouTube's transcript. What is shown on screen comes from our own model,
             # run on just this clip: full punctuation, nothing blanked out, timings to the word.
             a0, b0 = max(lo, int((clip["start"] - 1.5) * 16000)), min(hi, int((clip["end"] + 1.5) * 16000))
+            _wait(job, clip, "words")
             try:
                 tw = [dict(w, s=round(w["s"] + a0 / 16000, 2), e=round(w["e"] + a0 / 16000, 2)) for w in transcribe.transcribe(audio[a0:b0])]
             except Exception:  # noqa: BLE001 - the clip is still made, with YouTube's words
@@ -810,6 +830,7 @@ def _run_job(job):
         before = tm.ms()
         if clip["status"] != "error":
             render_one(job, clip, words_now)
+        clip.pop("wait", None)
         applog.log("clip.made", job=str(job.get("id", ""))[:12], clip=clip.get("id"), status=clip.get("status"), seconds=round(clip["end"] - clip["start"]),
                    render_ms=tm.ms() - before, total_ms=tm.ms(), **parts)
 
@@ -820,16 +841,26 @@ def _run_job(job):
     words, tokens, model = [], 0, None
     done_blocks = 0
     yt = None
-    if src["type"] == "url" and config.YT_TRANSCRIPT and media.is_youtube(src["url"]):
-        try:
-            yt = media.youtube_words(src["url"], lambda w: _covers(w, lo / 16000, hi / 16000), prefer=media.caption_choice(o.get("captions")))
-        except media.CaptionsUnavailable:
-            raise                                  # a language our own speech model cannot read: say so, do not make clips from nonsense
-        except Exception:  # noqa: BLE001 - no transcript to borrow: ours is written as usual
-            yt = None
+    up = subs.load(job["user"], o.get("subs")) if o.get("subs") else None
+    if o.get("subs") and not up:
+        raise RuntimeError("The subtitle file you added is no longer here (they are kept for two weeks). Add it again.")
+    if up:                                         # the person's own subtitles: used instead of YouTube's and instead of our speech model
+        reach, need = up["words"][-1]["e"], hi / 16000 * 0.5
+        if reach < need:
+            raise RuntimeError(f"The subtitles end at minute {round(reach / 60)} but this video is {round(hi / 16000 / 60)} minutes long. "
+                               "Check that the file belongs to this video.")
+        yt = (up["words"], up["language"], "uploaded")
+    if up or (src["type"] == "url" and config.YT_TRANSCRIPT and media.is_youtube(src["url"])):
+        if not up:
+            try:
+                yt = media.youtube_words(src["url"], lambda w: _covers(w, lo / 16000, hi / 16000), prefer=media.caption_choice(o.get("captions")))
+            except media.CaptionsUnavailable:
+                raise                                  # a language our own speech model cannot read: say so, do not make clips from nonsense
+            except Exception:  # noqa: BLE001 - no transcript to borrow: ours is written as usual
+                yt = None
         if yt:
             blocks = plan_blocks(lo, hi, span, instant=True)     # the whole transcript is here: the AI reads all of it, 15 minutes at a time
-        job["transcript_from"] = f"youtube-{yt[2]}" if yt else "own"
+        job["transcript_from"] = ("uploaded" if up else f"youtube-{yt[2]}") if yt else "own"
         applog.log("job.transcript", job=str(job.get("id", ""))[:12], source=job["transcript_from"], language=yt[1] if yt else "", chose=o.get("captions", "en"), words=len(yt[0]) if yt else 0)
         job["lang"] = yt[1] if yt else ""          # the language spoken, when YouTube says (decides the captions)
     if resuming:
@@ -844,7 +875,7 @@ def _run_job(job):
             words = [w for w in words if w["s"] < cut]
         for c in job["clips"]:            # clips found before the restart that were not finished yet
             if c.get("status") not in ("done", "error"):
-                c["status"] = "queued"
+                c.update(status="queued", wait="line")
                 futures.append(renders.submit(ctx.bind(make), c, list(words)))
         save(job)
     # The transcript of the next part is written while the AI is still reading this one (the AI is a wait on the
@@ -883,7 +914,7 @@ def _run_job(job):
         words += [dict(w, s=round(w["s"] + shift, 2), e=round(w["e"] + shift, 2)) for w in bw]
         (d / "words.json").write_text(json.dumps(words), encoding="utf-8")
         trace.transcript(words, {"video": job.get("title"), "link": src.get("url") or src.get("name"), "length_seconds": round(job.get("duration") or 0),
-                                 "words_from": {"youtube-manual": "captions uploaded by the video's owner (YouTube)", "youtube-auto": "YouTube's automatic captions"}.get(job.get("transcript_from"), "ViralCut's speech model"), "language": job.get("lang") or "",
+                                 "words_from": {"youtube-manual": "captions uploaded by the video's owner (YouTube)", "youtube-auto": "YouTube's automatic captions", "uploaded": "subtitles added by the person"}.get(job.get("transcript_from"), "ViralCut's speech model"), "language": job.get("lang") or "",
                                  "heard_up_to_seconds": round((b) / 16000)})
         _set(job, stage="Finding the best moments" + where, word_count=len(words))
         left = int(o["max_clips"]) - len(job["clips"])
@@ -906,7 +937,7 @@ def _run_job(job):
             c.update(start=round(c["start"] + base, 2), end=round(c["end"] + base, 2))
             if brain._overlaps(c["start"], c["end"], job["clips"]):
                 continue                  # the lead-in found a moment the part before already has
-            c.update(id=f"clip{len(job['clips']) + 1:02d}", style=o["style"], layout=o["layout"], status="queued", version=0, draft=bool(job.get("draft")))
+            c.update(id=f"clip{len(job['clips']) + 1:02d}", style=o["style"], layout=o["layout"], status="queued", wait="line", version=0, draft=bool(job.get("draft")))
             job["clips"].append(c)
             futures.append(renders.submit(ctx.bind(make), c, list(words)))
         job["ai"] = {"model": model, "tokens": tokens, "note": "", "log": notes[-5:]}
@@ -990,7 +1021,8 @@ def _worker(quick_only=False):
                     if c.get("status") in ("queued", "rendering"):
                         c.update(status="error", error="The video stopped before this clip was made.")
                 job.pop("cancel", None)
-                _set(job, status="error", error=str(e) if stopped else safe.friendly(e), stage="Stopped")
+                _set(job, status="error", error=str(e) if stopped else safe.friendly(e), stage="Stopped",
+                     needs_subtitles=isinstance(e, media.CaptionsUnavailable))
                 creators.log(job["creator"], f"Video failed: {safe.friendly(e)[:200]}")
         finally:
             ctx._uid.reset(token)

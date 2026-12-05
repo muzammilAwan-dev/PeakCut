@@ -21,7 +21,7 @@ check("Try again asks the server to make the clip again", re.search(r'a === "ret
 check("the failed card does not stretch to the height of its neighbours", ".clip.failed{" in page and "align-self:start" in page.split(".clip.failed{", 1)[1][:120], True)
 check("cards have a standard size: never wider than 224 px, not taller than 9:14", ("minmax(188px,224px)" in page, "aspect-ratio:9/14" in page), (True, True))
 check("the selection bar does not wrap at half the screen", "width:max-content" in page.split("#selbar{", 1)[1][:200], True)
-check("one video: no second settings button; two or more: 'Own settings'", ("Own settings" in page, "several || mine || it.open" in page), (True, True))
+check("every pasted video has its own Options button, the shared one says 'for all'", ("Options for all" in page, "several || mine || it.open" not in page, 'data-act="rowopts"' in page), (True, True, True))
 check("the clip dialog keeps its close button in view and does not scroll as a whole", ("#clipdlg{overflow:clip}" in page, ".editor>[data-act=closedlg]" in page, "grid-template-rows:minmax(0,1fr)" in page), (True, True, True))
 check("a long checkbox label wraps inside its box", "min-height:36px;padding:6px 13px" in page, True)
 print("ALL PASSED" if not fails else f"FAILED: {fails}"); sys.exit(1 if fails else 0)

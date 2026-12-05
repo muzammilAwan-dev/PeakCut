@@ -318,6 +318,10 @@ label.ck input{accent-color:var(--brand);margin:0}
 .lp .opt{flex:none;display:inline-flex;align-items:center;gap:6px;border:0;background:#fff;color:var(--dim);font:600 12px inherit;font-family:inherit;padding:6px 10px;border-radius:999px;cursor:pointer}
 .lp .opt:hover,.lp .opt.on{background:var(--brand-soft);color:var(--brand-ink)}.lp .opt svg{width:14px;height:14px}
 .lp .tx .mini{color:var(--brand-ink);font-weight:600}
+.lp .tx .mini .ci{width:12px;height:12px;vertical-align:-1px;margin-right:4px}
+.subhow{margin:10px 0;font-size:13px;color:var(--dim)}.subhow summary{cursor:pointer;font-weight:600;color:var(--brand-ink)}
+.subhow ol{margin:8px 0 8px 18px;padding:0}.subhow li{margin:4px 0}
+.subhow .subbtns{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 4px}
 .ropt{background:#fff;border-radius:12px;padding:12px 14px;margin:-4px 0 4px;display:grid;gap:12px;border:1px solid var(--line)}
 .ropt .nums{display:flex;gap:12px;flex-wrap:wrap}.ropt label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim);font-weight:600}
 .ropt input[type=number]{width:84px;padding:7px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:14px}
@@ -862,6 +866,7 @@ dialog[open]{animation:fadein .16s ease}
 <dialog id="clipdlg"></dialog>
 <dialog id="formdlg"></dialog>
 <input type="file" id="file" accept="video/*" multiple hidden>
+<input type="file" id="subfile" accept=".srt,.vtt,.json,.txt,text/plain,application/json" hidden>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div class="pop" id="bellpop" role="dialog" aria-label="Notifications" hidden></div>
 <div class="pop menu" id="acctpop" role="menu" hidden></div>
@@ -958,6 +963,34 @@ function ask(title, text, okLabel = "Confirm", danger = false) {
     d.onclose = () => res(d.returnValue === "yes"); d.returnValue = "no"; d.showModal();
   });
 }
+
+/* ---- subtitles the person made elsewhere (SRT, VTT or Whisper JSON), for one video */
+let SUBS_FOR = null;
+function subsDialog(target, why) {
+  SUBS_FOR = target;
+  const d = $("#formdlg");
+  d.innerHTML = `<form method="dialog" class="dlg"><h2>Add your own subtitles</h2>
+    <p class="help">${why ? esc(why) + " " : ""}Make the subtitles with any speech model, for example free in Google Colab, and add the file here. It is used for this video instead of YouTube's captions and instead of the model on this computer. Accepted: .srt, .vtt, or Whisper-style .json. Save it as UTF-8 so Hindi and Urdu letters stay correct.</p>
+    <details class="subhow"><summary>How to make them for free in Google Colab (about 5 minutes)</summary>
+      <ol><li><b>Audio only:</b> drag your video files onto the audio extractor below (needs ffmpeg). Each gets a small .mp3 next to it, quick to upload. YouTube often blocks Colab's servers, so download the video on this computer.</li>
+      <li>Open <b>colab.research.google.com</b>, New notebook, Runtime, Change runtime type, <b>T4 GPU</b>.</li>
+      <li>Paste the script into one cell. At the top, <code>LANGUAGE</code> is <code>"hi"</code> (Hindi); use <code>"ur"</code> for Urdu or <code>"en"</code> for English. Run it, choose the .mp3 file(s) (several at once is fine).</li>
+      <li>The .srt downloads (a .zip when there are several; unzip it). Add it here with the button below.</li></ol>
+      <div class="subbtns"><button type="button" class="btn sm" data-act="copycolab">${ic("copy")}Copy the Colab script</button>
+        <a class="btn sm ghost" href="/api/colab/audio-extractor.bat" download>${ic("down")}Audio extractor (.bat)</a></div></details>
+    <div class="dlg-foot"><button class="btn" value="no">Cancel</button><button type="button" class="btn primary" data-act="subspick">${ic("up")}Choose subtitle file</button></div></form>`;
+  d.onclose = null; d.returnValue = "no"; d.showModal();
+}
+async function takeSubs(file) {
+  const t = SUBS_FOR; SUBS_FOR = null; if (!file || !t) return;
+  const dlg = $("#formdlg"); if (dlg.open) dlg.close();
+  try {
+    const r = await api("/api/subtitles?name=" + encodeURIComponent(file.name), {method: "POST", headers: {"Content-Type": "application/octet-stream"}, body: file});
+    if (t.row) { const it = rowItem(t.row); if (!it) return; it.subs = r; drawAtt(); toast(`Subtitles added (${r.words} words, ${r.minutes} min).`, "ok"); }
+    else { await send(`/api/jobs/${t.job}/subtitles`, {subs: r.id}); toast("Making the clips again with your subtitles.", "ok"); tick(); }
+  } catch (e) { toast(e.message, "bad"); }
+}
+$("#subfile").addEventListener("change", e => { takeSubs(e.target.files[0]); e.target.value = ""; });
 
 /* ============================================================ guided tour */
 function startTour() {
@@ -1392,7 +1425,7 @@ function drawAdd(variant) {
     <div class="composer-bar">
       <button type="button" class="chip" data-act="pickfile">${ic("up")}Upload video</button>
       ${c ? "" : picker("o_creator", "File under creator", [{v:"", label:"No creator", icon:"user"}, ...S.creators.map(x => ({v:x.id, label:x.name, img:x.profile?.pic && x.profile.channel === x.channel ? avatarUrl(x) : ""}))], "")}
-      <button type="button" class="chip" data-act="toggleopts" aria-expanded="false">${ic("sliders")}Options</button>
+      <button type="button" class="chip" data-act="toggleopts" aria-expanded="false">${ic("sliders")}Options for all</button>
       <span class="grow"></span><span class="hint">or drop a video file here</span>
       <button class="btn primary" id="goBtn">${ic("scissors")}Make clips</button>
     </div>
@@ -1405,7 +1438,7 @@ function drawAdd(variant) {
         <button type="button" data-seg="o_captions" data-v="hi" aria-pressed="${c?.captions === "hi"}">Hindi or Urdu<small>Reads YouTube's Hindi or Urdu captions</small></button>
         <button type="button" data-seg="o_captions" data-v="spoken" aria-pressed="${c?.captions === "spoken"}">Other<small>The language YouTube reports</small></button></div>
         <p class="mode-note">A YouTube video can have several caption tracks. This picks the one ViralCut reads (the video's own, never a machine translation).</p>
-        <p class="mode-note">These settings apply to every video in the list. Add a second video and each row gets <b>Own settings</b> for anything that should differ.</p></div>
+        <p class="mode-note">These settings are the starting point for every video in the list. Each video also has its own <b>Options</b> button for anything that should differ.</p></div>
       <div class="ob wide"><div class="ot">Clips</div><div class="nsteps">
         ${stepper("o_max", "How many", c?.max_clips ?? 6, 1, 20, 1, "")}
         ${stepper("o_min", "Shortest", c?.min_len ?? 15, 5, 120, 5, "s")}
@@ -1503,6 +1536,7 @@ const fullLink = u => /[?&]v=[\w-]{11}\b|youtu\.be\/[\w-]{11}\b|\/(shorts|live|e
 const batchMax = () => S.status.max_batch || 5;
 const batchUsed = A => A.files.length + A.links.filter(l => l.state !== "bad").length;
 const newId = () => Math.random().toString(36).slice(2);
+const ownOpts = it => ({...(it.o || {}), ...(it.subs ? {subs: it.subs.id} : {})});
 
 function attach(list) {
   const A = att(), max = (S.status.max_upload_mb || 2048) * 1024 * 1024;
@@ -1534,8 +1568,10 @@ function rowSummary(it) {
   if (o.quality) b.push(o.quality + "p");
   if (o.range_start != null || o.range_end != null) b.push(`min ${o.range_start != null ? Math.round(o.range_start / 60) : 0}–${o.range_end != null ? Math.round(o.range_end / 60) : "end"}`);
   if (o.draft === false) b.push("full quality at once");
-  return b.length ? `<span class="mini">Own settings: ${esc(b.join(" · "))}</span>` : "";
+  return b.length ? `<span class="mini">Options: ${esc(b.join(" · "))}</span>` : "";
 }
+const LANG_NAME = {hi: "Hindi", ur: "Urdu", en: "English"};
+const subsChip = it => it.subs ? `<span class="mini">${ic("check").replace("<svg", '<svg class="ci"')}Subtitles: ${LANG_NAME[it.subs.language] ? LANG_NAME[it.subs.language] + " · " : ""}${it.subs.minutes} min · ${esc(it.subs.name || "your file")}</span>` : "";
 function rowOptsHtml(it, kind) {
   const o = it.o || {}, cur = o.mode || $("#o_mode")?.value || "stream", curCap = o.captions || $("#o_captions")?.value || "en", num = (f, ph) => `<input type="number" data-ro="${it.id}" data-f="${f}" value="${o[f] ?? ""}" placeholder="${ph}" min="1" aria-label="${f}">`;
   return `<div class="ropt" data-for="${it.id}">
@@ -1554,16 +1590,17 @@ function rowOptsHtml(it, kind) {
     ${kind === "link" ? `<div><div class="ot">First look</div><div class="seg" role="group">
       <button type="button" data-rseg="${it.id}" data-f="draft" data-v="1" aria-pressed="${o.draft !== false}">Small first<small>Quick draft</small></button>
       <button type="button" data-rseg="${it.id}" data-f="draft" data-v="0" aria-pressed="${o.draft === false}">Full quality<small>Slower</small></button></div></div>` : ""}
-    <p class="hint">These settings are only for this video. Anything left empty uses the settings above.</p></div>`;
+    <p class="hint">These settings are only for this video. Anything left empty uses Options for all.</p></div>`;
 }
 function rowHtml(A, {id, kind, thumb, len, title, sub, side, bar}) {
   const it = rowItem(id) || {id};
-  // With one video, Options (above) already is its settings. A video of its own gets "Own settings" only when there are several,
-  // or when it already has some (so they can still be seen and changed).
-  const several = A.links.filter(l => l.info).length + A.files.length > 1, mine = !!rowSummary(it);
+  // Every pasted video has its own Options button; "Options for all" below is the starting point they share.
+  const mine = !!rowSummary(it);
   return `<div class="lp" data-row="${id}"><div class="th">${thumb}${len ? `<span class="du">${len}</span>` : ""}</div>
-    <div class="tx"><b title="${esc(title)}">${esc(title)}</b><span>${sub}</span>${rowSummary(it)}</div>${side || ""}
-    ${A.busy || !(several || mine || it.open) ? "" : `<button type="button" class="opt ${it.open ? "on" : ""}" data-act="rowopts" data-id="${id}" aria-expanded="${!!it.open}" title="Different settings for this video only. The others use Options.">${ic("sliders")}Own settings</button>`}
+    <div class="tx"><b title="${esc(title)}">${esc(title)}</b><span>${sub}</span>${subsChip(it)}${rowSummary(it)}</div>${side || ""}
+    ${A.busy ? "" : `<button type="button" class="opt ${it.open || mine ? "on" : ""}" data-act="rowopts" data-id="${id}" aria-expanded="${!!it.open}" title="Settings for this video only. Anything you leave empty uses Options for all.">${ic("sliders")}Options</button>`}
+    ${A.busy ? "" : it.subs ? `<button type="button" class="opt on" data-act="rmsubs" data-id="${id}" title="Go back to YouTube's captions or the speech model">${ic("x")}Subtitles</button>`
+      : `<button type="button" class="opt" data-act="addsubs" data-id="${id}" title="Use a subtitle file you made yourself, for example in Google Colab">${ic("up")}Subtitles</button>`}
     ${A.busy ? "" : `<button type="button" class="rm" data-rm="${kind}" data-id="${id}" aria-label="Remove ${esc(title)}">${ic("x")}</button>`}
     ${bar != null ? `<i class="pbar" style="width:${bar}%"></i>` : ""}</div>${it.open && !A.busy ? rowOptsHtml(it, kind) : ""}`;
 }
@@ -1654,7 +1691,7 @@ document.addEventListener("click", e => {
 // and a piece that fails is simply sent again. The bar shows the whole file.
 async function sendBig(f, who) {
   const file = f.file;
-  const s = await send("/api/upload/start", {name: file.name, size: file.size, options: {...jobOptions(), ...(f.o || {})}, creator: who});
+  const s = await send("/api/upload/start", {name: file.name, size: file.size, options: {...jobOptions(), ...ownOpts(f)}, creator: who});
   const sent = new Array(s.parts).fill(0);
   const show = () => { f.pct = Math.min(99, Math.round(sent.reduce((a, b) => a + b, 0) / file.size * 100)); drawAtt(); };
   const put = i => new Promise((ok, fail) => {
@@ -1695,7 +1732,7 @@ function sendFile(f, who) {
   if (S.status.upload_part_mb && f.file.size > S.status.upload_part_mb * 1048576) return sendBig(f, who);
   return new Promise((ok, fail) => {
     const x = new XMLHttpRequest(), fd = new FormData();
-    fd.append("file", f.file); fd.append("options", JSON.stringify({...jobOptions(), ...(f.o || {})})); fd.append("creator", who);
+    fd.append("file", f.file); fd.append("options", JSON.stringify({...jobOptions(), ...ownOpts(f)})); fd.append("creator", who);
     x.open("POST", "/api/upload");
     x.upload.onprogress = e => { if (e.lengthComputable) { f.pct = Math.round(e.loaded / e.total * 100); drawAtt(); } };
     x.onload = () => {
@@ -1728,7 +1765,7 @@ async function makeClips() {
   const who = targetCreator(), opts = jobOptions();
   for (const l of A.links.filter(x => x.state === "ok")) {
     l.sending = true; drawAtt();
-    try { await send("/api/jobs", {url: l.url, options: {...opts, ...(l.o || {})}, creator: who}); l.state = "done"; started++; }
+    try { await send("/api/jobs", {url: l.url, options: {...opts, ...ownOpts(l)}, creator: who}); l.state = "done"; started++; }
     catch (e) { l.state = "bad"; l.msg = e.message; failed++; }
     l.sending = false; drawAtt();
   }
@@ -1756,6 +1793,14 @@ function postPills(c) {
     return p.url ? `<a class="pill ${cls}" href="${esc(p.url)}" target="_blank" rel="noopener">${txt}</a>` : `<span class="pill ${cls}" title="${esc(p.error || "")}">${txt}</span>`;
   }).join("");
 }
+/* what a clip that is not finished is really waiting for (never just "its turn") */
+function waitText(j, c) {
+  if (c.status === "rendering") return "Making this clip…";
+  if (c.wait === "video") return j.video_pct ? `Getting the video… ${j.video_pct}%` : "Getting the video…";
+  if (c.wait === "words") return "Checking the spoken words…";
+  const ahead = j.clips.filter(x => x !== c && (x.status === "queued" || x.status === "rendering") && j.clips.indexOf(x) < j.clips.indexOf(c)).length;
+  return ahead ? `In line · ${ahead} clip${ahead === 1 ? "" : "s"} before this one` : "Next in line";
+}
 function clipH(j, c) { return Number(c.quality) || (c.draft ? 480 : Number(j.options?.quality) || 720); }
 function clipHtml(j, c, i) {
   const m = `/media/${j.id}/`, a = `data-j="${j.id}" data-c="${esc(c.id)}"`;
@@ -1773,7 +1818,7 @@ function clipHtml(j, c, i) {
           <button class="btn sm primary" data-act="retryclip" ${a} title="Try to make this clip again">${ic("scissors")}Try again</button></div></div></article>`;
   }
   const body = c.status === "done" ? `<img src="${m}${esc(c.cover)}?v=${c.version}" alt="" loading="lazy"><span class="veil"><span>${ic("play")}</span></span>`
-    : `<span class="making">${c.status === "rendering" ? "Making this clip…" : "Waiting its turn…"}</span>`;
+    : `<span class="making">${waitText(j, c)}</span>`;
   const h = clipH(j, c), canUp = c.status === "done" && !!j.source?.url, up720 = canUp && h < 700, up1080 = canUp && h < 1000;
   const acts = [c.status === "done" && !c.draft ? `<button class="btn sm primary" data-act="openclip" ${a}>${ic("send")}Post</button>` : "",
     up720 ? `<button class="btn sm" data-act="clipfinal" data-q="720" ${a} title="Fetch this part of the video in 720p and make the clip again" aria-label="Make this clip in 720p">${ic("up")}720p</button>` : "",
@@ -1850,7 +1895,7 @@ function jobHtml(j, idx = 0) {
         <label class="selck" title="Select this video and its clips"><input type="checkbox" data-sel="j:${j.id}" ${sel().has("j:" + j.id) ? "checked" : ""} aria-label="Select this video"></label>`}</div></div>
     ${busy ? `<div class="jmeta"><div class="bar"><i style="width:${Math.round(j.progress * 100)}%"></i></div><p class="sub">${esc(j.stage)} · ${Math.round(j.progress * 100)}%</p></div>` : ""}
     ${j.status === "done" && !j.clips.length ? `<div class="jmeta"><p class="sub">${esc(j.stage)}</p></div>` : ""}
-    ${j.error ? `<div class="jmeta"><div class="err">${esc(j.error)}${j.error.startsWith("Stopped by you") ? "" : `<button class="rep" data-act="report" data-ctx="${esc("Video failed: " + (j.title || j.source.name || "") + " | " + j.error)}">Report this</button>`}</div></div>` : ""}${j.ai?.note ? `<div class="jmeta"><p class="sub">${esc(j.ai.note)}</p></div>` : ""}
+    ${j.error ? `<div class="jmeta"><div class="err">${esc(j.error)}${j.needs_subtitles && j.source?.type === "url" ? `<button class="rep" data-act="retrysubs" data-j="${j.id}">Add subtitles and try again</button>` : ""}${j.error.startsWith("Stopped by you") ? "" : `<button class="rep" data-act="report" data-ctx="${esc("Video failed: " + (j.title || j.source.name || "") + " | " + j.error)}">Report this</button>`}</div></div>` : ""}${j.ai?.note ? `<div class="jmeta"><p class="sub">${esc(j.ai.note)}</p></div>` : ""}
     ${hasClips && open ? `<div class="jbody">
       ${busy ? "" : `<div class="jbar">
         ${low(1000) ? `<span class="lbl">Make clips sharper:</span>${low(700) ? `<button class="btn sm" data-act="finalall" data-q="720" data-j="${j.id}" title="Fetch the video in 720p and make every smaller clip again">${ic("up")}All 720p</button>` : ""}<button class="btn sm" data-act="finalall" data-q="1080" data-j="${j.id}" title="Fetch the video in 1080p and make every smaller clip again">${ic("up")}All 1080p</button>` : ""}
@@ -2301,7 +2346,7 @@ function drawClipDlg(full) {
   const m = `/media/${j.id}/`, sig = c.status + c.version;
   const stage = c.status === "done" ? `<video src="${m}${esc(c.file)}?v=${c.version}" poster="${m}${esc(c.cover)}?v=${c.version}" controls autoplay playsinline></video>`
     : c.status === "error" ? `<div class="err" style="padding:20px;text-align:center">${esc(c.error || "Could not make this clip.")}</div>`
-    : `<span class="making">${c.status === "rendering" ? "Making this clip…" : "Waiting its turn…"}</span>`;
+    : `<span class="making">${waitText(j, c)}</span>`;
   if (full) {
     dlg.innerHTML = `<div class="editor"><div class="stage" id="stage">${stage}</div>
       <div class="panel">
@@ -2571,6 +2616,11 @@ document.addEventListener("click", async e => {
       return v1 === "c" ? go("c:" + v2, tab) : go(v1);
     }
     if (a === "tab") return setTab(d.t);
+    if (a === "addsubs") return subsDialog({row: d.id});
+    if (a === "rmsubs") { const it = rowItem(d.id); if (it) { delete it.subs; drawAtt(); } return; }
+    if (a === "retrysubs") return subsDialog({job: d.j}, "YouTube has no captions for this video.");
+    if (a === "subspick") return $("#subfile").click();
+    if (a === "copycolab") { try { await navigator.clipboard.writeText(await (await fetch("/api/colab/subtitles.py")).text()); toast("Copied. Paste it into a Colab cell.", "ok"); } catch { toast("Could not copy. Open the script from the download link and copy it by hand.", "bad"); } return; }
     if (a === "pickfile") return $("#file").click();
     if (a === "addmore") { const u = $("#url"); return u && !u.value ? (u.focus(), toast("Paste another link, or drop a file anywhere on the box.")) : $("#file").click(); }
     if (a === "closedlg") return $("#clipdlg").close();

@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 
 from . import admin as admins
 from . import account, load
-from . import (accounts, ai, alerts, applog, auth, potoken, ytaccess, config, creators, ctx, db, exttoken, jobs, live, media, pool, posting,
+from . import (accounts, ai, alerts, applog, auth, potoken, subs, ytaccess, config, creators, ctx, db, exttoken, jobs, live, media, pool, posting,
                profiles, render, safe, transcribe, updates, usage)
 
 app = FastAPI(title="ViralCut", docs_url=None, redoc_url=None, openapi_url=None)
@@ -740,6 +740,58 @@ def create_from_link(body: dict = Body(...)):
         if media.save_thumb(jobs.job_dir(job["id"]), url=url):
             job["thumb"] = True
         jobs.save(job)
+    return jobs.public(job)
+
+
+_COLAB = {"subtitles.py": ("viralcut_colab_subtitles.py", "text/plain"), "audio-extractor.bat": ("viralcut_audio_extractor.bat", "application/octet-stream")}
+
+
+@app.get("/api/colab/{name}")
+def colab_file(name: str):
+    """The free Colab subtitle script and the audio extractor (.bat), shown in the Add subtitles window. Fixed list of names."""
+    got = _COLAB.get(name)
+    if not got:
+        raise HTTPException(404, "No such file")
+    return FileResponse(WEB / "colab" / name, media_type=got[1], filename=got[0] if name.endswith(".bat") else None,
+                        headers={"Cache-Control": "private, no-cache"})
+
+
+@app.post("/api/subtitles")
+async def add_subtitles(request: Request, name: str = ""):
+    """A subtitle file the person made elsewhere (SRT, VTT or Whisper JSON). Checked and stored; the page then sends its id with the video's settings."""
+    _need_verified()
+    _throttle("subs:" + ctx.uid(), 30, 600, "That's a lot of subtitle files in a short time. Wait a few minutes.")
+    raw, got = bytearray(), 0
+    async for chunk in request.stream():
+        got += len(chunk)
+        if got > subs.MAX_BYTES:
+            raise HTTPException(413, "This file is too big for subtitles (the limit is 8 MB). Check it is a subtitle file.")
+        raw += chunk
+    try:
+        parsed = await run_in_threadpool(subs.parse, bytes(raw), name)
+    except subs.SubsError as e:
+        raise HTTPException(400, str(e))
+    return await run_in_threadpool(subs.save, ctx.uid(), parsed)
+
+
+@app.post("/api/jobs/{jid}/subtitles")
+def retry_with_subtitles(jid: str, body: dict = Body(...)):
+    """A video that stopped because YouTube had no captions: make it again with subtitles the person added. The stopped one is replaced."""
+    _need_verified()
+    _quota()
+    old = _job_or_404(jid)
+    sid = str(body.get("subs", ""))
+    if not subs.load(ctx.uid(), sid):
+        raise HTTPException(400, "Add the subtitle file first.")
+    if old.get("status") != "error" or old["source"].get("type") != "url":
+        raise HTTPException(409, "Only a video that has stopped can be made again with subtitles.")
+    try:
+        with _create_lock:
+            _job_slots()
+            job = jobs.create(dict(old["source"]), {**old["options"], "subs": sid}, creator=old.get("creator"))
+    except (ValueError, TypeError) as e:
+        raise HTTPException(400, str(e) if isinstance(e, ValueError) else "Those options aren't valid.")
+    jobs.delete(jid)
     return jobs.public(job)
 
 
