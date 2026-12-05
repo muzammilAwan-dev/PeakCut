@@ -221,15 +221,39 @@ def _caption_put(vid, kind, lang, words):
         pass
 
 
+def _chrome_like(ydl):
+    """Browser impersonation for the caption request, when curl_cffi is installed and yt-dlp can use it (YouTube answers 429 more
+    often to a client that does not look like a browser). None when it is not available: the plain request is used then."""
+    try:
+        from yt_dlp.networking.impersonate import ImpersonateTarget
+        t = ImpersonateTarget("chrome")
+        return t if ydl._impersonate_target_available(t) else None
+    except Exception:  # noqa: BLE001 - never a reason to lose the captions
+        return None
+
+
+def _open_track(ydl, track_url: str, as_browser):
+    if not as_browser:
+        return ydl.urlopen(track_url)
+    from yt_dlp.networking import Request
+    return ydl.urlopen(Request(track_url, extensions={"impersonate": as_browser}))
+
+
 def _download_track(ydl, track_url: str) -> bytes:
     """One subtitle file. YouTube often answers 429 ("too many requests") for subtitles, which passes if we wait: try again after
     a few seconds, a little longer each time, then give up and let the caller move on."""
-    last = None
+    last, as_browser = None, _chrome_like(ydl)
     for n, wait in enumerate((0,) + SUBS_WAITS):
         if wait:
             _sleep(wait)
         try:
-            return ydl.urlopen(track_url).read(40_000_000)
+            try:
+                return _open_track(ydl, track_url, as_browser).read(40_000_000)
+            except Exception as e:  # noqa: BLE001
+                if not as_browser or re.search(r"429|too many", str(e), re.I):
+                    raise
+                as_browser = None           # the browser-like request itself failed (not a 429): the plain one is tried at once
+                return _open_track(ydl, track_url, None).read(40_000_000)
         except Exception as e:  # noqa: BLE001
             last = e
             if not re.search(r"429|too many|timed out|timeout|50[234]|connection", str(e), re.I) or n >= len(SUBS_WAITS):

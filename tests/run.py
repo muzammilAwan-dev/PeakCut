@@ -79,6 +79,7 @@ def main() -> int:
                 ("YouTube captions: choose English or Hindi/Urdu track, never a translation", ["tests/test_captionpick.py"]),
                 ("Soft clip length: finish the thought, split long moments into parts", ["tests/test_softlen.py"]),
                 ("Videos page: show/hide clips, clip rows, failed cards", ["tests/test_ui_videos.py"]),
+                ("Captions look like a browser (curl_cffi) and fall back to a plain request", ["tests/test_impersonate.py"]),
                 ("What a clip waits for: video download, words, line", ["tests/test_waiting.py"]),
                 ("Subtitles the person adds (SRT, VTT, Whisper JSON): parsing, limits, upload, retry", ["tests/test_subs.py"]),
                 ("Optional stronger YouTube access: pinned download, separate helper, plugin", ["tests/test_potoken.py"]),

@@ -9,4 +9,9 @@ soundfile==0.14.0
 SQLAlchemy==2.0.57
 uvicorn==0.54.0
 yt-dlp==2026.10.21
+# Browser-like requests for YouTube captions (fewer 429 answers). The set yt-dlp 2026.10.21 itself pins (its newest allowed curl-cffi is below 0.17).
+curl-cffi==0.16.3
+cffi==2.1.1
+pycparser==3.11
+certifi==2026.10.19
 pillow==11.3.0
