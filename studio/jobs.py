@@ -684,11 +684,25 @@ def plan_blocks(lo, hi, span, instant: bool):
     return [(x, min(hi, x + step)) for x in range(lo, hi, step)] or [(lo, hi)]
 
 
-LONG_VIDEO = 40 * 60   # above this, fetch only the pieces that become clips
-# A first look (draft, 480p) is small, and fetching it whole is far quicker than many pieces: each piece is cut by ffmpeg, which
-# YouTube serves at about half real time (a 52 min video took 9 min in pieces, owner's log 2026-12-04). So whole up to here.
-DRAFT_WHOLE_MAX = 120 * 60
+# Whole video or pieces is decided by whole_is_faster() (below), from the measured speeds; there is no fixed length any more.
 PAD = 8                # seconds kept either side of a fetched piece, so clips can be re-trimmed
+
+
+PIECE_PARALLEL = 4         # pieces fetched at once: each runs at about its own length in time, so several together cost little more than one
+PIECE_SECONDS = 90         # one piece takes about this long (measured 45-94 s for 64-91 s of video, 480p and 1080p, owner's log 2026-12-05)
+WHOLE_MAX_SECONDS = 6 * 3600     # a whole video is never fetched past this (disk space)
+MB_PER_VIDEO_SECOND = {480: 0.045, 720: 0.11, 1080: 0.22}     # 480 and 1080 measured (254 MB for 89 min; 14-20 MB for 64-87 s); 720 in between: UNVERIFIED
+
+
+def whole_is_faster(span: float, clips: int, height: int, speed: float) -> bool:
+    """Whole video or just the pieces? A whole download reaches the line's speed; a piece only about its own length in time, but a few can
+    run together. So: time to get everything vs the time for the pieces in rounds of PIECE_PARALLEL."""
+    if span <= 0 or span > WHOLE_MAX_SECONDS:
+        return False
+    per_s = MB_PER_VIDEO_SECOND[min(MB_PER_VIDEO_SECOND, key=lambda k: abs(k - int(height or 720)))]
+    whole = span * per_s / max(0.3, speed)
+    pieces = -(-max(1, int(clips)) // PIECE_PARALLEL) * PIECE_SECONDS
+    return whole <= pieces
 
 
 def _fetch_piece(job, clip, full_audio):
@@ -743,6 +757,7 @@ def _run_job(job):
     else:
         _set(job, status="running", stage="Getting the audio", progress=0.03, error=None, clips=[], ai={}, done_blocks=0)
     fetch = ThreadPoolExecutor(1)
+    fetchers, fetched = ThreadPoolExecutor(PIECE_PARALLEL), {}      # pieces of the video, several at once, started as soon as a clip is found
     video = None
     if src["type"] == "url":
         meta = media.info(src["url"])
@@ -758,7 +773,9 @@ def _run_job(job):
             _set(job, thumb=True)
         usage.set_context(job["creator"], meta["title"])
         span = (o["range_end"] or meta["duration"]) - (o["range_start"] or 0)
-        pieces = span > (DRAFT_WHOLE_MAX if job.get("draft") else LONG_VIDEO) or meta["duration"] <= 0
+        pieces = meta["duration"] <= 0 or not whole_is_faster(span, int(o.get("max_clips") or 6), _height(job), media.whole_speed())
+        applog.log("job.fetch_plan", job=str(job.get("id", ""))[:12], span_s=round(span), clips=int(o.get("max_clips") or 6), height=_height(job),
+                   whole_mbps=media.whole_speed(), plan="pieces" if pieces else "whole")
         if not pieces:  # shorter video: fetch all of it in the background while the audio is worked on
             video = fetch.submit(media.download, src["url"], d, _height(job), lambda p: _video_progress(job, p))
         audio_file = media.download_audio(src["url"], d, lambda p: _set(job, progress=0.03 + 0.1 * p))
@@ -805,13 +822,26 @@ def _run_job(job):
                 job.pop("video_pct", None)
             return vstate["path"]
 
+    def start_fetch(clip):
+        """Pieces mode: this clip's stretch starts downloading now, in its own slot, whatever the cutting is busy with."""
+        if clip["id"] not in fetched:
+            def one():
+                _wait(job, clip, "video")
+                _fetch_piece(job, clip, audio)
+                if clip.get("status") == "queued":
+                    _wait(job, clip, "line")
+            fetched[clip["id"]] = fetchers.submit(ctx.bind(one))
+        return fetched[clip["id"]]
+
     exact = {}      # clip id -> (from, to, words): our own model's words for just that clip
 
     def make(clip, words_now):
         tm, parts = applog.Timer(), {}
         if src["type"] == "url":
             _wait(job, clip, "video")
-        if src["type"] == "url" and (pieces or not whole_video()):
+        if src["type"] == "url" and pieces:
+            start_fetch(clip).result()                   # already running (or done) since the clip was found
+        elif src["type"] == "url" and not whole_video():
             _fetch_piece(job, clip, audio)
         parts["wait_for_video_ms"] = tm.ms()
         if clip["status"] != "error" and yt and yt[2] != "uploaded" and yt[1].lower().startswith("en"):
@@ -876,6 +906,8 @@ def _run_job(job):
         for c in job["clips"]:            # clips found before the restart that were not finished yet
             if c.get("status") not in ("done", "error"):
                 c.update(status="queued", wait="line")
+                if src["type"] == "url" and pieces:
+                    start_fetch(c)
                 futures.append(renders.submit(ctx.bind(make), c, list(words)))
         save(job)
     # The transcript of the next part is written while the AI is still reading this one (the AI is a wait on the
@@ -939,6 +971,8 @@ def _run_job(job):
                 continue                  # the lead-in found a moment the part before already has
             c.update(id=f"clip{len(job['clips']) + 1:02d}", style=o["style"], layout=o["layout"], status="queued", wait="line", version=0, draft=bool(job.get("draft")))
             job["clips"].append(c)
+            if src["type"] == "url" and pieces:
+                start_fetch(c)
             futures.append(renders.submit(ctx.bind(make), c, list(words)))
         job["ai"] = {"model": model, "tokens": tokens, "note": "", "log": notes[-5:]}
         job["done_blocks"] = bi + 1       # a restart from here on carries on with the next part
@@ -955,6 +989,7 @@ def _run_job(job):
     renders.shutdown()
     ahead.shutdown(wait=False)
     fetch.shutdown(wait=False)
+    fetchers.shutdown(wait=False)
     del audio
     clips = job["clips"]
     job["ai"] = {"model": model, "tokens": tokens, "log": notes[-5:],

@@ -61,6 +61,10 @@ python -m studio.server
 Open http://127.0.0.1:8765. There is no sign-in: it opens straight into the dashboard. Go to **Settings, AI**, choose
 your AI service, paste your key and press **Save and test** (see [Choose your AI](#choose-your-ai)).
 
+## Easiest way (Windows, no Python needed)
+
+Use the portable zip: unzip it, double-click `ViralCut.bat`, and your browser opens when it is ready. The first start downloads a video tool (about 160 MB) and, in the background, the speech model (about 500 MB). Your projects are in the `data` folder next to the `.bat`; copy it to move house. To make the zip yourself, double-click `tools\make-portable.bat` (needs internet, a few minutes).
+
 ## Portable app, free AI pool, extras
 
 - **Portable Windows build:** `python tools/build_portable.py` makes a folder you can zip. Unzip it anywhere and double-click `ViralCut.bat`. The first start fetches ffmpeg once and checks its fingerprint.

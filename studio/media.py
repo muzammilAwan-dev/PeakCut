@@ -523,11 +523,22 @@ def download_section(url: str, out_dir: Path, stem: str, start: float, end: floa
     return out
 
 
+WHOLE_MBPS = 1.5        # megabytes a second a whole-video download reaches; measured 1.4 to 2.2 on the owner's line (log 2026-12-05)
+
+
+def whole_speed() -> float:
+    """What the last whole-video downloads reached (half old, half new), so the choice between a whole video and pieces follows this connection."""
+    return WHOLE_MBPS
+
+
 def _note_download(kind, path, t0, seconds=0.0):
     """How fast a download really was, so the choice between a whole video and pieces can be checked from the log."""
+    global WHOLE_MBPS
     try:
         took = max(0.01, time.time() - t0)
         mb = path.stat().st_size / 1e6
+        if kind == "whole" and mb >= 20 and took >= 5:
+            WHOLE_MBPS = round(0.5 * WHOLE_MBPS + 0.5 * min(20.0, mb / took), 2)
         applog.log("media.download", kind=kind, mb=round(mb, 1), seconds=round(took), mb_per_s=round(mb / took, 2),
                    video_s=round(seconds) if seconds else "", x_realtime=round(seconds / took, 2) if seconds else "")
     except OSError:

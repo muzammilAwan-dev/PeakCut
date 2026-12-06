@@ -21,8 +21,8 @@ check("pth: the packages and the app are on the path, site is on", (r"..\site-pa
 check("pth: running it twice changes nothing more", bp.patch_pth(new), new)
 
 bat = bp.launcher_text("ViralCut", "VIRALCUT")
-check("launcher: data and tools live beside it", all(x in bat for x in ('set "VIRALCUT_DATA=%~dp0data"', 'set "VIRALCUT_BIN_DIR=%~dp0bin"', r"python\python.exe -m studio.server")), True)
-check("launcher: opens the browser and does not leave a Python of the user's on the path", ("start http://127.0.0.1:8765" in bat, 'PYTHONNOUSERSITE=1' in bat), (True, True))
+check("launcher: data and tools live beside it", all(x in bat for x in ('set "VIRALCUT_DATA=%~dp0data"', 'set "VIRALCUT_BIN_DIR=%~dp0bin"', r"python\python.exe -m studio.launch")), True)
+check("launcher: does not leave a Python of the user's on the path", 'PYTHONNOUSERSITE=1' in bat, True)
 check("launcher: plain ASCII (any Windows code page)", bat.isascii(), True)
 
 cmd = bp.pip_command("py", Path("t"), Path("r.txt"), 13)

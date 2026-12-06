@@ -80,13 +80,38 @@ set "{prefix}_BIN_DIR=%~dp0bin"
 set "{prefix}_HOST=127.0.0.1"
 set "PATH=%~dp0bin;%~dp0python;%PATH%"
 set "PYTHONNOUSERSITE=1"
-echo Starting {name}. Keep this window open while you use it; close it to stop.
-echo When it says it is ready, your browser opens by itself. If not, open http://127.0.0.1:8765
-start "" /b cmd /c "timeout /t 6 /nobreak >nul & start http://127.0.0.1:8765"
-python\\python.exe -m studio.server
+python\\python.exe -m studio.launch
 echo.
 echo {name} stopped. Press any key to close.
 pause >nul
+"""
+
+
+def readme_text(name: str) -> str:
+    return f"""{name} - READ ME FIRST
+
+START
+ 1. If Windows asks, right-click the .zip BEFORE unzipping, choose Properties, tick "Unblock", press OK.
+    (This avoids the "Windows protected your PC" warning. If you still see it: More info, then Run anyway.)
+ 2. Unzip the whole folder somewhere you keep files (for example D:\\{name}). Not inside the zip, and not in a very long path.
+ 3. Double-click {name}.bat. A black window opens and stays open: that is the app. Close it to stop.
+ 4. Your browser opens {name} by itself when it is ready (the first start takes a minute or two).
+
+THE FIRST TIME ONLY
+ - It downloads a video tool (about 160 MB) and, in the background, a speech model (about 500 MB). You need internet for that.
+ - You do not need to wait for the speech model. It is only used for videos that have no YouTube captions.
+
+THEN
+ - Paste a YouTube link, press Make clips. For smarter clip picking add a free AI key: Settings, AI.
+ - Hindi or Urdu video with no captions? Press "Subtitles" on the video and add a subtitle file (the how-to is in that window).
+
+YOUR FILES
+ - Everything you make is in the "data" folder next to {name}.bat. Copy the whole folder to move to another computer.
+ - To update: unzip the new version, then copy your old "data" folder into it.
+
+IF SOMETHING GOES WRONG
+ - Close the black window and open {name}.bat again.
+ - The file data\\logs\\viralcut.log says what happened. Send it to whoever gave you this program.
 """
 
 
@@ -175,8 +200,7 @@ def build(out_dir: Path, minor=None, dry=False, say=print, with_extras=True):
         (folder / "bin").mkdir()
         (folder / "data").mkdir()
         (folder / f"{name}.bat").write_text(launcher_text(name, branding.ENV_PREFIX).replace("\n", "\r\n"), encoding="ascii")
-        (folder / "READ ME FIRST.txt").write_text(f"{name}\r\n\r\n1. Double-click {name}.bat\r\n2. Your browser opens. The first start downloads a video tool (about 160 MB); it only happens once.\r\n"
-                                                  f"3. Your projects and settings are in the 'data' folder. Copy the whole folder to move to another computer.\r\n", encoding="ascii")
+        (folder / "READ ME FIRST.txt").write_text(readme_text(name).replace("\n", "\r\n"), encoding="ascii")
         z = make_zip(folder, out_dir / f"{name}-portable.zip")
         say(f"Done: {z} ({z.stat().st_size // 1048576} MB)")
         return z

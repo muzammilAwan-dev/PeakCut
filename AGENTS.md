@@ -30,6 +30,8 @@ A short map for contributors and AI coding assistants.
 | `studio/ytaccess.py` | Opt-in browser sign-in for YouTube's bot check (`data/youtube.json`). Used only after a refusal; `media._retry_with_sign_in` retries once |
 | `extension/sync.js`, `extension/background.js` | Send the YouTube sign-in from the browser to `/api/ext/cookies` (only when the popup box is ticked); stored by `ytaccess.receive_from_extension` |
 | `studio/subs.py` | Subtitle files the person adds for one video (SRT, VTT, Whisper JSON from e.g. Google Colab): untrusted input cleaned, limited, stored per user by random id in `data/users/.../subs/` (kept 14 days); used by `jobs` instead of YouTube captions and our own speech model |
+| `studio/launch.py` | What the portable `ViralCut.bat` runs: free port, waits for `/healthz`, opens the browser, plain-words failures, fetches the speech model in the background the first time |
+| `web/colab/` | The free Colab subtitle script and the audio extractor (.bat), served by `GET /api/colab/{name}` (fixed list) |
 | `studio/trace.py` | Per-video paper trail in `trace/`: transcript and every AI prompt with its reply (default on without sign-in) |
 | `studio/llmcache.py` | Remembers AI answers (by prompt) so asking again costs nothing |
 | `studio/vault.py` | Seals saved keys with Windows DPAPI (falls back to plain text, never loses a key) |

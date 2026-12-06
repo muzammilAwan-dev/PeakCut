@@ -630,7 +630,46 @@ dialog::backdrop{background:rgba(14,12,11,.42);animation:fadein .16s ease}
 .editor .stage{background:#17110E;display:grid;place-items:center;position:relative;min-height:320px}
 .editor .stage .pvtag{position:absolute;left:10px;top:10px;background:rgba(23,17,14,.82);color:#fff;font-size:12px;padding:4px 9px;border-radius:99px}
 .editor .stage .pvtag button{all:unset;cursor:pointer;margin-left:8px;text-decoration:underline}
-.editor video,.editor .stage img{width:100%;max-height:calc(100vh - 48px);aspect-ratio:9/16;object-fit:contain;display:block}
+.editor .stage img{width:100%;max-height:calc(100vh - 48px);aspect-ratio:9/16;object-fit:contain;display:block}
+/* ---- video player (replaces the browser's own controls) */
+.vp{position:relative;width:100%;height:100%;max-height:calc(100vh - 48px);background:#000;display:flex;flex-direction:column;overflow:hidden;outline:0;touch-action:manipulation;color:#fff;font-size:13px}
+.vp .pstage{position:relative;flex:1;min-height:0;display:grid;place-items:center;overflow:hidden}
+.vp video{width:100%;height:100%;object-fit:contain;display:block;cursor:pointer}
+.vp svg{width:22px;height:22px;fill:currentColor;display:block}
+.vp .pbig{position:absolute;left:50%;top:50%;width:68px;height:68px;margin:-34px 0 0 -34px;border:0;border-radius:50%;background:rgba(255,255,255,.94);color:var(--brand-ink);display:grid;place-items:center;cursor:pointer;opacity:0;transform:scale(.85);transition:opacity .15s ease,transform .15s ease;pointer-events:none}
+.vp .pbig svg{width:30px;height:30px;margin-left:3px}
+.vp.paused .pbig{opacity:1;transform:scale(1);pointer-events:auto}
+.vp.wait::after{content:"";position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;border:3px solid rgba(255,255,255,.3);border-top-color:#fff;animation:vpspin .8s linear infinite}
+@keyframes vpspin{to{transform:rotate(360deg)}}
+.vp .pbar{flex:none;padding:0 10px 6px;background:#120C09;display:flex;flex-direction:column;gap:0;transition:opacity .2s ease}
+/* the bar sits under the picture so it never hides the captions; in full screen it floats over it and hides when idle */
+.vp:fullscreen .pbar{position:absolute;left:0;right:0;bottom:0;padding-top:34px;background:linear-gradient(transparent,rgba(0,0,0,.78))}
+.vp:fullscreen.idle:not(.paused) .pbar{opacity:0;pointer-events:none}
+.vp:fullscreen.idle:not(.paused),.vp:fullscreen.idle:not(.paused) video{cursor:none}
+.vp .pseek{position:relative;height:22px;display:flex;align-items:center;cursor:pointer;touch-action:none;outline:0}
+.vp .ptr{position:relative;width:100%;height:4px;border-radius:3px;background:rgba(255,255,255,.28);transition:height .12s ease}
+.vp .pseek:hover .ptr,.vp .pseek.drag .ptr,.vp .pseek:focus-visible .ptr{height:7px}
+.vp .pbuf,.vp .pfill{position:absolute;left:0;top:0;bottom:0;border-radius:3px;width:0}
+.vp .pbuf{background:rgba(255,255,255,.38)}.vp .pfill{background:var(--brand)}
+.vp .pknob{position:absolute;top:50%;left:0;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#fff;transform:scale(0);transition:transform .12s ease}
+.vp .pseek:hover .pknob,.vp .pseek.drag .pknob,.vp .pseek:focus-visible .pknob{transform:scale(1)}
+.vp .ptip{position:absolute;bottom:22px;left:0;transform:translateX(-50%);background:rgba(20,12,8,.88);padding:2px 7px;border-radius:6px;font-size:11px;font-variant-numeric:tabular-nums;opacity:0;pointer-events:none;white-space:nowrap}
+.vp .pseek:hover .ptip,.vp .pseek.drag .ptip{opacity:1}
+.vp .prow{display:flex;align-items:center;gap:2px}
+.vp .pb{all:unset;box-sizing:border-box;min-width:36px;height:36px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;gap:4px;cursor:pointer;font:600 12px/1 inherit;font-family:inherit;padding:0 6px;color:#fff}
+.vp .pb:hover,.vp .pb[aria-pressed=true]{background:rgba(255,255,255,.18)}
+.vp .pb:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.vp .ptime{font-variant-numeric:tabular-nums;padding:0 8px;white-space:nowrap;opacity:.95}
+.vp .pgrow{flex:1}
+.vp .pvol{display:inline-flex;align-items:center}
+.vp .pvol input{width:0;opacity:0;transition:width .15s ease,opacity .15s ease;accent-color:var(--brand);height:4px;cursor:pointer;margin:0}
+.vp .pvol:hover input,.vp .pvol:focus-within input{width:70px;opacity:1;margin:0 6px 0 2px}
+.vp .pmsg{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;background:rgba(0,0,0,.82);font-size:14px;line-height:1.5}
+.vp .pmsg a{color:var(--brand);font-weight:600}
+@media (pointer:coarse){.vp .pb{min-width:44px;height:44px}.vp .pvol input,.vp .pvol:hover input{display:none}.vp .pseek{height:30px}}
+@media (prefers-reduced-motion:reduce){.vp *{transition:none!important;animation:none!important}}
+.vp:fullscreen{max-height:none;height:100%}
+
 .editor .panel{padding:22px;overflow:auto;display:flex;flex-direction:column;gap:14px}
 .editor .panel>*{flex-shrink:0}
 .editor h3{font-size:13px;font-weight:600;color:var(--dim);margin-top:6px}
@@ -2338,13 +2377,124 @@ async function drawSettings() {
 }
 async function saveSettings() { const d = {}; $$("#sform [data-s]").forEach(i => d[i.dataset.s] = i.value); await send("/api/settings", d, "PUT"); }
 
+/* ---- video player: our own controls (the browser's are small and different in every browser) */
+const VP_ICON = {
+  play: '<path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z"/>',
+  pause: '<path d="M7 4h3.5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm6.5 0H17a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-3.5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/>',
+  vol: '<path d="M4 9.5v5a1 1 0 0 0 1 1h3l4.3 3.6a1 1 0 0 0 1.7-.77V5.67a1 1 0 0 0-1.7-.77L8 8.5H5a1 1 0 0 0-1 1zm13.3-2.1a1 1 0 0 0-1.4 1.42 4.6 4.6 0 0 1 0 6.36 1 1 0 1 0 1.4 1.42 6.6 6.6 0 0 0 0-9.2z"/>',
+  mute: '<path d="M4 9.5v5a1 1 0 0 0 1 1h3l4.3 3.6a1 1 0 0 0 1.7-.77V5.67a1 1 0 0 0-1.7-.77L8 8.5H5a1 1 0 0 0-1 1zm12.7.2a1 1 0 0 0-1.4 1.4l.9.9-.9.9a1 1 0 1 0 1.4 1.4l.9-.9.9.9a1 1 0 0 0 1.4-1.4l-.9-.9.9-.9a1 1 0 0 0-1.4-1.4l-.9.9z"/>',
+  full: '<path d="M4 4h5a1 1 0 0 1 0 2H6v3a1 1 0 0 1-2 0V5a1 1 0 0 1 1-1zm11 0h4a1 1 0 0 1 1 1v4a1 1 0 0 1-2 0V6h-3a1 1 0 0 1 0-2zM5 14a1 1 0 0 1 1 1v3h3a1 1 0 0 1 0 2H5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1zm14 0a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1 0-2h3v-3a1 1 0 0 1 1-1z"/>',
+  loop: '<path d="M7 7h9.6l-1.3-1.3a1 1 0 0 1 1.4-1.4l3 3a1 1 0 0 1 0 1.4l-3 3a1 1 0 0 1-1.4-1.4L16.6 9H7a2 2 0 0 0-2 2v1a1 1 0 0 1-2 0v-1a4 4 0 0 1 4-4zm10 10H7.4l1.3 1.3a1 1 0 1 1-1.4 1.4l-3-3a1 1 0 0 1 0-1.4l3-3a1 1 0 1 1 1.4 1.4L7.4 15H17a2 2 0 0 0 2-2v-1a1 1 0 1 1 2 0v1a4 4 0 0 1-4 4z"/>',
+  back: '<path d="M12 5V2.5a.5.5 0 0 0-.85-.35l-4 4a.5.5 0 0 0 0 .7l4 4A.5.5 0 0 0 12 10.5V8a6 6 0 1 1-6 6 1 1 0 1 0-2 0 8 8 0 1 0 8-8z"/>',
+};
+const vpIcon = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${VP_ICON[n]}</svg>`;
+const VP_SPEEDS = [1, 1.25, 1.5, 2, 0.5, 0.75];
+const vpFmt = s => { s = Math.max(0, s || 0); return Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0"); };
+function playerHtml(src, poster, dl) {
+  return `<div class="vp paused" tabindex="0" role="group" aria-label="Video player. Space plays or pauses, arrow keys skip, F is full screen, M mutes.">
+    <div class="pstage"><video src="${src}" poster="${poster}" playsinline preload="auto"></video>
+    <button type="button" class="pbig" data-p="play" aria-label="Play">${vpIcon("play")}</button></div>
+    <div class="pbar">
+      <div class="pseek" role="slider" tabindex="0" aria-label="Seek" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0:00">
+        <div class="ptr"><i class="pbuf"></i><i class="pfill"></i><i class="pknob"></i></div><span class="ptip">0:00</span></div>
+      <div class="prow">
+        <button type="button" class="pb" data-p="play" aria-label="Play">${vpIcon("play")}</button>
+        <button type="button" class="pb" data-p="back" aria-label="Back 5 seconds" title="Back 5 seconds (Left arrow)">${vpIcon("back")}</button>
+        <span class="ptime">0:00 / 0:00</span><span class="pgrow"></span>
+        <span class="pvol"><button type="button" class="pb" data-p="mute" aria-label="Mute" title="Mute (M)">${vpIcon("vol")}</button><input type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume"></span>
+        <button type="button" class="pb" data-p="speed" aria-label="Speed" title="Playback speed">1×</button>
+        <button type="button" class="pb" data-p="loop" aria-label="Repeat" aria-pressed="false" title="Repeat the clip">${vpIcon("loop")}</button>
+        <button type="button" class="pb" data-p="full" aria-label="Full screen" title="Full screen (F)">${vpIcon("full")}</button>
+      </div></div></div>`;
+}
+function bindPlayer(root) {
+  const vp = root?.querySelector?.(".vp"); if (!vp || vp._on) return;
+  vp._on = true;
+  const v = vp.querySelector("video"), q = s => vp.querySelector(s), seek = q(".pseek"), fill = q(".pfill"), buf = q(".pbuf"), knob = q(".pknob"), tip = q(".ptip"),
+        time = q(".ptime"), vol = q(".pvol input"), play = vp.querySelectorAll('[data-p="play"]'), mute = q('[data-p="mute"]'), speed = q('[data-p="speed"]'), loop = q('[data-p="loop"]');
+  const pref = (k, d) => { try { const x = localStorage.getItem("vp_" + k); return x === null ? d : JSON.parse(x); } catch { return d; } };
+  const keep = (k, x) => { try { localStorage.setItem("vp_" + k, JSON.stringify(x)); } catch {} };
+  v.volume = pref("vol", 1); v.muted = pref("muted", false); vol.value = v.muted ? 0 : v.volume;
+  let spd = Math.max(0, VP_SPEEDS.indexOf(pref("speed", 1))); v.playbackRate = VP_SPEEDS[spd]; speed.textContent = VP_SPEEDS[spd] + "×";
+  let idleT = 0, dragging = false, raf = 0;
+  const dur = () => (isFinite(v.duration) && v.duration > 0 ? v.duration : 0);
+  const wake = () => { vp.classList.remove("idle"); clearTimeout(idleT); idleT = setTimeout(() => vp.classList.add("idle"), 2600); };
+  const paint = () => {
+    const d = dur(), t = v.currentTime || 0, p = d ? Math.min(100, t / d * 100) : 0;
+    if (!dragging) { fill.style.width = p + "%"; knob.style.left = p + "%"; }
+    time.textContent = vpFmt(t) + " / " + vpFmt(d);
+    seek.setAttribute("aria-valuenow", String(Math.round(p))); seek.setAttribute("aria-valuetext", vpFmt(t) + " of " + vpFmt(d));
+    try { buf.style.width = (d && v.buffered.length ? Math.min(100, v.buffered.end(v.buffered.length - 1) / d * 100) : 0) + "%"; } catch {}
+  };
+  const loopPaint = () => { paint(); raf = !v.paused && v.isConnected ? requestAnimationFrame(loopPaint) : 0; };
+  const state = () => {
+    const paused = v.paused; vp.classList.toggle("paused", paused);
+    play.forEach(b => { b.setAttribute("aria-label", paused ? "Play" : "Pause"); b.innerHTML = vpIcon(paused ? "play" : "pause"); });
+    vp.querySelector(".pbig").innerHTML = vpIcon("play");
+    if (!paused && !raf) raf = requestAnimationFrame(loopPaint);
+    paused ? (vp.classList.remove("idle"), clearTimeout(idleT)) : wake();
+  };
+  const toggle = () => { if (v.ended) v.currentTime = 0; v.paused ? v.play().catch(() => {}) : v.pause(); };
+  const jump = s => { v.currentTime = Math.min(Math.max(0, (v.currentTime || 0) + s), dur() || 1e9); paint(); wake(); };
+  const setVol = () => { mute.innerHTML = vpIcon(v.muted || v.volume === 0 ? "mute" : "vol"); mute.setAttribute("aria-label", v.muted ? "Unmute" : "Mute"); vol.value = v.muted ? 0 : v.volume; keep("vol", v.volume); keep("muted", v.muted); };
+  const at = e => { const r = seek.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); };
+  const hover = e => { const f = at(e), d = dur(); tip.textContent = vpFmt(f * d); tip.style.left = f * 100 + "%"; };
+  seek.addEventListener("pointermove", hover);
+  seek.addEventListener("pointerdown", e => { if (!dur()) return; dragging = true; seek.classList.add("drag"); seek.setPointerCapture(e.pointerId); const f = at(e); fill.style.width = f * 100 + "%"; knob.style.left = f * 100 + "%"; v.currentTime = f * dur(); hover(e); });
+  seek.addEventListener("pointermove", e => { if (!dragging) return; const f = at(e); fill.style.width = f * 100 + "%"; knob.style.left = f * 100 + "%"; v.currentTime = f * dur(); });
+  const drop = () => { dragging = false; seek.classList.remove("drag"); paint(); };
+  seek.addEventListener("pointerup", drop); seek.addEventListener("pointercancel", drop);
+  seek.addEventListener("keydown", e => {
+    const k = { ArrowLeft: -5, ArrowRight: 5, PageDown: -10, PageUp: 10 }[e.key];
+    if (k) { e.preventDefault(); e.stopPropagation(); jump(k); }
+    else if (e.key === "Home" || e.key === "End") { e.preventDefault(); e.stopPropagation(); v.currentTime = e.key === "Home" ? 0 : dur(); paint(); }
+  });
+  v.addEventListener("click", () => { toggle(); wake(); });
+  v.addEventListener("dblclick", () => vp.querySelector('[data-p="full"]').click());
+  vp.addEventListener("pointermove", wake); vp.addEventListener("pointerdown", wake);
+  vp.querySelectorAll("[data-p]").forEach(b => b.addEventListener("click", e => {
+    e.stopPropagation(); const a = b.dataset.p;
+    if (a === "play") toggle();
+    else if (a === "back") jump(-5);
+    else if (a === "mute") { v.muted = !v.muted; if (!v.muted && v.volume === 0) v.volume = 0.6; setVol(); }
+    else if (a === "speed") { spd = (spd + 1) % VP_SPEEDS.length; v.playbackRate = VP_SPEEDS[spd]; speed.textContent = VP_SPEEDS[spd] + "×"; keep("speed", VP_SPEEDS[spd]); }
+    else if (a === "loop") { v.loop = !v.loop; loop.setAttribute("aria-pressed", String(v.loop)); }
+    else if (a === "full") { const fs = document.fullscreenElement; if (fs) document.exitFullscreen?.(); else if (vp.requestFullscreen) vp.requestFullscreen().catch(() => {}); else v.webkitEnterFullscreen?.(); }
+    wake();
+  }));
+  vol.addEventListener("input", () => { v.volume = Number(vol.value); v.muted = v.volume === 0; setVol(); });
+  vp.addEventListener("keydown", e => {
+    if (e.target.closest?.("input,textarea,select")) return;
+    const k = e.key.toLowerCase();
+    if ((k === " " || k === "k") && !e.target.closest?.("button")) { e.preventDefault(); toggle(); }
+    else if (k === "arrowleft" || k === "j") { e.preventDefault(); jump(-5); }
+    else if (k === "arrowright" || k === "l") { e.preventDefault(); jump(5); }
+    else if (k === "arrowup") { e.preventDefault(); v.volume = Math.min(1, v.volume + 0.1); v.muted = false; setVol(); }
+    else if (k === "arrowdown") { e.preventDefault(); v.volume = Math.max(0, v.volume - 0.1); setVol(); }
+    else if (k === "m") mute.click();
+    else if (k === "f") vp.querySelector('[data-p="full"]').click();
+    else if (k === "," && v.paused) jump(-1 / 24);
+    else if (k === "." && v.paused) jump(1 / 24);
+    else if (/^[0-9]$/.test(k) && dur()) { v.currentTime = dur() * Number(k) / 10; paint(); }
+    wake();
+  });
+  ["play", "pause", "ended"].forEach(n => v.addEventListener(n, state));
+  ["loadedmetadata", "durationchange", "timeupdate", "progress", "seeked"].forEach(n => v.addEventListener(n, paint));
+  v.addEventListener("volumechange", setVol);
+  v.addEventListener("waiting", () => vp.classList.add("wait")); ["playing", "canplay", "seeked"].forEach(n => v.addEventListener(n, () => vp.classList.remove("wait")));
+  v.addEventListener("error", () => { vp.insertAdjacentHTML("beforeend", `<div class="pmsg"><div>This browser cannot play the clip here.<br>Use the Download button on the right and open the file instead.</div></div>`); });
+  setVol(); state(); paint();
+  v.play().catch(() => {});                      // a browser may refuse to start with sound: the big Play button is then there
+  vp.focus({preventScroll: true});
+}
+
 /* ============================================================ clip editor */
 function openClip(jid, cid) { D.jid = jid; D.cid = cid; D.sig = ""; drawClipDlg(true); $("#clipdlg").showModal(); }
 function drawClipDlg(full) {
   const j = jobOf(D.jid), c = j?.clips.find(x => x.id === D.cid), dlg = $("#clipdlg");
   if (!c) { if (dlg.open) dlg.close(); return; }
   const m = `/media/${j.id}/`, sig = c.status + c.version;
-  const stage = c.status === "done" ? `<video src="${m}${esc(c.file)}?v=${c.version}" poster="${m}${esc(c.cover)}?v=${c.version}" controls autoplay playsinline></video>`
+  const stage = c.status === "done" ? playerHtml(`${m}${esc(c.file)}?v=${c.version}`, `${m}${esc(c.cover)}?v=${c.version}`)
     : c.status === "error" ? `<div class="err" style="padding:20px;text-align:center">${esc(c.error || "Could not make this clip.")}</div>`
     : `<span class="making">${waitText(j, c)}</span>`;
   if (full) {
@@ -2374,6 +2524,7 @@ function drawClipDlg(full) {
           <button class="btn" data-act="copy" data-j="${j.id}" data-c="${esc(c.id)}">${ic("copy")}Copy post text</button></div>
       </div><button class="btn icon ghost" data-act="closedlg" aria-label="Close">${ic("x")}</button></div>`;
   } else if (D.sig !== sig) $("#stage").innerHTML = stage;
+  if (full || D.sig !== sig) bindPlayer($("#stage"));
   D.sig = sig;
   put($("#dposts"), postPills(c));
 }

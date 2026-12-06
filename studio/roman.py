@@ -26,6 +26,41 @@ _WORDS = {"में": "mein", "मैं": "main", "हैं": "hain", "है
           "यहां": "yahan", "वहाँ": "wahan", "वहां": "wahan", "कहाँ": "kahan", "कहां": "kahan", "थी": "thi",
           "रही": "rahi", "कभी": "kabhi", "अभी": "abhi", "सभी": "sabhi", "भाई": "bhai", "मुझे": "mujhe",
           "तुम": "tum", "हम": "hum", "आप": "aap", "बहुत": "bahut", "अच्छा": "accha", "ठीक": "theek", "लिए": "liye"}
+# English words Hindi speech uses all the time. Speech tools write them in Devanagari ("टाइम"); captions should show them as English
+# ("time"), the way people type Hinglish. Used when there is no AI, or it missed one.
+_EN_LOAN = {w: e for e, ws in {
+    "time": "टाइम", "video": "वीडियो", "videos": "वीडियोज़ वीडियोज", "podcast": "पॉडकास्ट पोडकास्ट", "interview": "इंटरव्यू इंटरव्यु",
+    "YouTube": "यूट्यूब यूट्यूब", "channel": "चैनल", "subscribe": "सब्सक्राइब", "like": "लाइक", "share": "शेयर", "comment": "कमेंट कमेन्ट",
+    "content": "कंटेंट कॉन्टेंट कंटेन्ट", "creator": "क्रिएटर", "problem": "प्रॉब्लम प्रोब्लम", "question": "क्वेश्चन", "answer": "आंसर",
+    "business": "बिज़नेस बिजनेस", "company": "कंपनी कम्पनी", "office": "ऑफिस ऑफ़िस", "job": "जॉब", "salary": "सैलरी", "boss": "बॉस",
+    "meeting": "मीटिंग", "project": "प्रोजेक्ट", "team": "टीम", "manager": "मैनेजर", "client": "क्लाइंट", "customer": "कस्टमर",
+    "marketing": "मार्केटिंग", "market": "मार्केट", "brand": "ब्रांड", "product": "प्रोडक्ट", "service": "सर्विस", "online": "ऑनलाइन",
+    "offline": "ऑफलाइन", "mobile": "मोबाइल मोबाईल", "phone": "फोन फ़ोन", "laptop": "लैपटॉप", "internet": "इंटरनेट", "app": "ऐप ऐप्प",
+    "website": "वेबसाइट", "social": "सोशल", "media": "मीडिया", "news": "न्यूज़ न्यूज", "channel's": "चैनल्स", "story": "स्टोरी",
+    "life": "लाइफ", "family": "फैमिली फ़ैमिली", "friend": "फ्रेंड", "friends": "फ्रेंड्स", "love": "लव", "marriage": "मैरिज",
+    "girl": "गर्ल", "boy": "बॉय", "relationship": "रिलेशनशिप", "money": "मनी", "bank": "बैंक", "account": "अकाउंट", "card": "कार्ड",
+    "university": "यूनिवर्सिटी", "college": "कॉलेज", "school": "स्कूल", "class": "क्लास", "course": "कोर्स", "semester": "सेमेस्टर",
+    "degree": "डिग्री", "exam": "एग्जाम एग्ज़ाम", "result": "रिज़ल्ट रिजल्ट", "student": "स्टूडेंट", "teacher": "टीचर", "lecture": "लेक्चर",
+    "doctor": "डॉक्टर", "hospital": "हॉस्पिटल", "medicine": "मेडिसिन", "health": "हेल्थ", "gym": "जिम", "diet": "डाइट",
+    "game": "गेम", "games": "गेम्स", "player": "प्लेयर", "match": "मैच", "team's": "टीम्स", "cricket": "क्रिकेट", "football": "फुटबॉल",
+    "movie": "मूवी", "film": "फिल्म फ़िल्म", "song": "सॉन्ग", "music": "म्यूजिक म्यूज़िक", "show": "शो", "star": "स्टार", "fan": "फैन", "fans": "फैंस",
+    "government": "गवर्नमेंट", "minister": "मिनिस्टर", "party": "पार्टी", "election": "इलेक्शन", "politics": "पॉलिटिक्स", "police": "पुलिस",
+    "court": "कोर्ट", "case": "केस", "law": "लॉ", "lawyer": "लॉयर", "judge": "जज", "media's": "मीडियाज",
+    "actually": "एक्चुअली एक्चुअल्ली", "basically": "बेसिकली", "really": "रियली", "seriously": "सीरियसली", "obviously": "ऑबवियसली", "exactly": "एग्ज़ैक्टली",
+    "please": "प्लीज़ प्लीज", "sorry": "सॉरी", "thanks": "थैंक्स", "thank": "थैंक", "okay": "ओके ओक्के", "yes": "यस", "no": "नो", "wow": "वाओ वाव",
+    "hello": "हेलो हैलो", "hi": "हाय", "bye": "बाय", "sir": "सर", "madam": "मैडम", "brother": "ब्रदर", "bro": "ब्रो", "guys": "गाइज़ गाइज",
+    "basic": "बेसिक", "random": "रैंडम", "elective": "इलेक्टिव", "consumer": "कंज्यूमर", "behavior": "बिहेवियर", "principles": "प्रिंसिपल्स",
+    "system": "सिस्टम", "technology": "टेक्नोलॉजी", "computer": "कंप्यूटर कम्प्यूटर", "software": "सॉफ्टवेयर", "data": "डेटा", "AI": "एआई",
+    "idea": "आइडिया आईडिया", "plan": "प्लान", "target": "टारगेट", "goal": "गोल", "success": "सक्सेस", "failure": "फेलियर", "risk": "रिस्क",
+    "point": "पॉइंट पॉइन्ट", "topic": "टॉपिक", "example": "एग्जाम्पल एक्ज़ाम्पल एग्ज़ाम्पल", "discussion": "डिस्कशन", "issue": "इश्यू", "level": "लेवल",
+    "free": "फ्री", "fast": "फास्ट", "full": "फुल", "top": "टॉप", "best": "बेस्ट", "main": "मेन", "special": "स्पेशल", "simple": "सिंपल", "normal": "नॉर्मल",
+    "feel": "फील", "feeling": "फीलिंग", "mind": "माइंड", "stress": "स्ट्रेस", "tension": "टेंशन", "depression": "डिप्रेशन", "confidence": "कॉन्फिडेंस",
+    "experience": "एक्सपीरियंस", "opportunity": "ऑपर्चुनिटी", "career": "करियर कैरियर", "skill": "स्किल", "skills": "स्किल्स", "training": "ट्रेनिंग",
+    "hours": "आवर्स", "minute": "मिनट", "minutes": "मिनट्स", "second": "सेकंड", "week": "वीक", "month": "मंथ", "year": "ईयर",
+    "number": "नंबर", "photo": "फोटो फ़ोटो", "camera": "कैमरा", "live": "लाइव", "post": "पोस्ट", "reel": "रील", "reels": "रील्स", "shorts": "शॉर्ट्स",
+    "Instagram": "इंस्टाग्राम", "Facebook": "फेसबुक", "WhatsApp": "व्हाट्सएप व्हाट्सऐप", "Google": "गूगल", "Twitter": "ट्विटर", "TikTok": "टिकटॉक",
+    "Pakistan": "पाकिस्तान", "India": "इंडिया", "America": "अमेरिका", "London": "लंदन", "Dubai": "दुबई",
+}.items() for w in ws.split()}
 DEVANAGARI = re.compile(r"[ऀ-ॿ]")
 OTHER_SCRIPT = re.compile(r"[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]")   # Urdu / Arabic letters
 
@@ -40,8 +75,12 @@ def needs_roman(text: str) -> bool:
 
 
 def _word(w: str) -> str:
+    if w[-1:] in "।॥" and len(w) > 1:                 # a sentence mark glued to the word
+        return _word(w[:-1]) + "."
     if w in _WORDS:
         return _WORDS[w]
+    if w in _EN_LOAN:
+        return _EN_LOAN[w]
     # One unit per letter: [roman consonant or vowel, its vowel or None (None = a consonant with no vowel), is_cons]
     units, i = [], 0
     while i < len(w):
@@ -112,6 +151,19 @@ _UR_WORDS = {"ہے": "hai", "ہیں": "hain", "ہوں": "hoon", "ہو": "ho", "�
              "کام": "kaam", "دن": "din", "آج": "aaj", "کل": "kal", "بس": "bas", "شکریہ": "shukriya", "واہ": "wah",
              "گھر": "ghar", "ہوا": "hua", "ہوئی": "hui", "ہوئے": "hue", "اس": "us", "ان": "un", "جو": "jo", "جب": "jab",
              "تب": "tab", "مگر": "magar", "پاکستان": "Pakistan", "زندگی": "zindagi", "پیسے": "paise", "روپے": "rupay"}
+_UR_LOAN = {"ٹائم": "time", "ویڈیو": "video", "ویڈیوز": "videos", "پوڈکاسٹ": "podcast", "انٹرویو": "interview", "چینل": "channel", "سبسکرائب": "subscribe",
+            "لائک": "like", "شیئر": "share", "کمنٹ": "comment", "کنٹینٹ": "content", "پرابلم": "problem", "کوئسچن": "question", "بزنس": "business",
+            "کمپنی": "company", "آفس": "office", "جاب": "job", "سیلری": "salary", "میٹنگ": "meeting", "پروجیکٹ": "project", "ٹیم": "team",
+            "مارکیٹنگ": "marketing", "مارکیٹ": "market", "برانڈ": "brand", "پروڈکٹ": "product", "آن لائن": "online", "موبائل": "mobile", "فون": "phone",
+            "انٹرنیٹ": "internet", "ایپ": "app", "ویب سائٹ": "website", "سوشل": "social", "میڈیا": "media", "نیوز": "news", "سٹوری": "story",
+            "لائف": "life", "فیملی": "family", "فرینڈ": "friend", "لو": "love", "بینک": "bank", "اکاؤنٹ": "account", "یونیورسٹی": "university",
+            "کالج": "college", "سکول": "school", "کلاس": "class", "کورس": "course", "ڈاکٹر": "doctor", "ہسپتال": "hospital", "گیم": "game",
+            "میچ": "match", "کرکٹ": "cricket", "فلم": "film", "گانا": "song", "شو": "show", "گورنمنٹ": "government", "پولیس": "police",
+            "کورٹ": "court", "ایکچوئلی": "actually", "بیسکلی": "basically", "پلیز": "please", "سوری": "sorry", "تھینکس": "thanks", "اوکے": "okay",
+            "ہیلو": "hello", "سر": "sir", "ٹیکنالوجی": "technology", "کمپیوٹر": "computer", "ڈیٹا": "data", "آئیڈیا": "idea", "پلان": "plan",
+            "پوائنٹ": "point", "ٹاپک": "topic", "ایگزیمپل": "example", "ڈسکشن": "discussion", "ایشو": "issue", "لیول": "level", "فری": "free",
+            "ایکسپیرینس": "experience", "کیریئر": "career", "سکل": "skill", "ٹریننگ": "training", "نمبر": "number", "فوٹو": "photo", "لائیو": "live",
+            "پوسٹ": "post", "انسٹاگرام": "Instagram", "فیس بک": "Facebook", "واٹس ایپ": "WhatsApp", "گوگل": "Google", "یوٹیوب": "YouTube"}
 _UR_CONS = {"ب": "b", "پ": "p", "ت": "t", "ٹ": "t", "ث": "s", "ج": "j", "چ": "ch", "ح": "h", "خ": "kh", "د": "d",
             "ڈ": "d", "ذ": "z", "ر": "r", "ڑ": "r", "ز": "z", "ژ": "zh", "س": "s", "ش": "sh", "ص": "s", "ض": "z",
             "ط": "t", "ظ": "z", "غ": "gh", "ف": "f", "ق": "q", "ک": "k", "ك": "k", "گ": "g", "ل": "l", "م": "m",
@@ -123,6 +175,8 @@ _UR_DIGITS = {**{chr(0x06F0 + i): str(i) for i in range(10)}, **{chr(0x0660 + i)
 def _urdu_word(w: str) -> str:
     if w in _UR_WORDS:
         return _UR_WORDS[w]
+    if w in _UR_LOAN:
+        return _UR_LOAN[w]
     out, prev_cons = [], False
     for i, ch in enumerate(w):
         first, last = i == 0, i == len(w) - 1

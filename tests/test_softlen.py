@@ -99,7 +99,7 @@ transcribe._last_use = 1000.0
 check("copies used recently are kept", transcribe.release_idle(now=1000.0 + 60), 0)
 check("idle copies are released and counted out", (transcribe.release_idle(now=1000.0 + 11 * 60), transcribe._made, transcribe._free.qsize()), (2, 0, 0))
 src = Path("studio/jobs.py").read_text(encoding="utf-8")
-check("a draft is fetched whole up to 2 hours, others up to 40 minutes", ("DRAFT_WHOLE_MAX = 120 * 60" in src, 'span > (DRAFT_WHOLE_MAX if job.get("draft") else LONG_VIDEO)' in src), (True, True))
+check("whole video or pieces is decided by measured speed, not a fixed length", ("whole_is_faster(span" in src, "DRAFT_WHOLE_MAX" not in src, "LONG_VIDEO" not in src), (True, True, True))
 msrc = Path("studio/media.py").read_text(encoding="utf-8")
 check("downloads log their real speed", ("_note_download(\"whole\"" in msrc, "_note_download(\"piece\"" in msrc), (True, True))
 
