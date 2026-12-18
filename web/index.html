@@ -1715,6 +1715,22 @@ function onLink(input) {
   if (fullLink(u)) return takeLink(A, u, input);
   linkTimer = setTimeout(() => { if (input.value.trim() === u) takeLink(A, u, input); }, 900);   // other link shapes: take it once typing stops
 }
+/* videos sent by the browser extension ("Add and choose options") land in the Home box; nothing starts by itself */
+let pulling = false;
+async function pullExt() {
+  if (pulling || !S.status || document.hidden) return;
+  pulling = true;
+  try {
+    const r = await api("/api/ext/inbox");
+    if (!r.items.length) return;
+    const A = DRAFTS.overview ||= {files: [], links: [], note: null, busy: false, queued: false};
+    for (const i of r.items) if (!looksLink(i.url)) continue; else takeLink(A, i.url, null);
+    await send("/api/ext/inbox/clear", {ids: r.items.map(i => i.id)});
+    if (S.view !== "overview") go("overview"); else drawAtt();
+    toast(`${r.items.length === 1 ? "A video" : r.items.length + " videos"} from your browser ${r.items.length === 1 ? "is" : "are"} ready. Choose the options, then press Make clips.`, "ok");
+  } catch {} finally { pulling = false; }
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) pullExt(); });
 document.addEventListener("input", e => { if (e.target.id === "url") onLink(e.target);
   if (e.target.closest?.("#cform") && e.target.dataset.k && !/checkbox|radio/.test(e.target.type)) dirty(true); });
 document.addEventListener("keydown", e => { if (e.target.id === "url" && e.key === "Enter" && e.target.value.trim() && looksLink(e.target.value.trim())) { e.preventDefault(); clearTimeout(linkTimer); takeLink(att(), e.target.value.trim(), e.target); } });
@@ -1928,7 +1944,7 @@ function jobHtml(j, idx = 0) {
   const hasClips = j.clips.length > 0;
   return `<div class="job-head"><button type="button" class="jtoggle" data-act="jtoggle" data-j="${j.id}" aria-expanded="${open}" ${hasClips ? "" : "disabled"} title="${open ? "Hide" : "Show"} the clips of this video">
         ${hasClips ? ic("caret").replace("<svg", '<svg class="chev"') : ""}<span class="jthumb">${pic}${j.duration ? `<span class="du">${fmt(j.duration)}</span>` : ""}</span><span style="min-width:0"><h3>${esc(j.title || j.source.name)}</h3><p class="sub">${meta}</p></span></button>
-      <div class="jacts">${busy && j.kind !== "live" ? `<button class="btn sm" data-act="stopjob" data-j="${j.id}" title="Stop this video">Stop</button>` : busy ? "" : `
+      <div class="jacts">${busy && j.kind !== "live" ? (j.cancel ? `<button class="btn sm" data-act="stopnow" data-j="${j.id}" title="It is stopping. Press to end it right now.">Stop now</button>` : `<button class="btn sm" data-act="stopjob" data-j="${j.id}" title="Stop this video">Stop</button>`) : busy ? "" : `
         ${done.length ? `<button class="btn sm icon ghost" data-act="dlall" data-j="${j.id}" title="Download all clips of this video" aria-label="Download all clips of this video">${ic("down")}</button>` : ""}
         <button class="btn sm icon ghost" data-act="deljob" data-j="${j.id}" title="Delete" aria-label="Delete this video and its clips">${ic("trash")}</button>
         <label class="selck" title="Select this video and its clips"><input type="checkbox" data-sel="j:${j.id}" ${sel().has("j:" + j.id) ? "checked" : ""} aria-label="Select this video"></label>`}</div></div>
@@ -2272,12 +2288,14 @@ async function drawSettings() {
     if (tab === "ext") {
       const T = await api("/api/ext/token");
       body.innerHTML = `<section class="set-sec"><h2>Browser extension</h2>
-        <p class="help">Adds the video you are watching to ViralCut with one click. It works with Chrome, Edge and other Chromium browsers.</p>
+        <p class="help">Clip the video you are watching without leaving the page. The extension shows the video, lets you pick the number of clips, length, language and quality, and then starts it or sends it here so you can pick more options. It works with Chrome, Edge, Brave and other Chromium browsers.</p>
         <ol class="help" style="padding-left:20px;line-height:1.7"><li>Open <b>chrome://extensions</b> (or <b>edge://extensions</b>), switch on <b>Developer mode</b>.</li>
           <li>Choose <b>Load unpacked</b> and pick the <b>extension</b> folder from the ViralCut download.</li>
-          <li>Click the extension, paste the key below once, press Save.</li></ol>
-        <label class="f" style="max-width:560px">Key<span class="with"><input id="ext_token" value="${esc(T.token)}" readonly spellcheck="false"><button class="btn" type="button" data-act="extcopy">Copy</button><button class="btn" type="button" data-act="extreset">Make a new key</button></span>
-        <span class="hint">Only this computer's ViralCut accepts it, and it can only add video links. Making a new key stops the old one working.</span></label></section>`;
+          <li>Press <b>Connect</b> below. Click the extension and type the 6 digits. Done, once.</li></ol>
+        <div class="row" style="align-items:center;gap:16px"><button class="btn primary" data-act="extconnect">Connect</button><span id="ext_code" aria-live="polite" style="font:700 28px/1 ui-monospace,Consolas,monospace;letter-spacing:.18em;color:var(--brand-ink)"></span><span id="ext_left" class="help"></span></div>
+        <details style="margin-top:18px"><summary class="help" style="cursor:pointer">Advanced: the key (instead of the 6 digits)</summary>
+        <label class="f" style="max-width:560px;margin-top:10px">Key<span class="with"><input id="ext_token" value="${esc(T.token)}" readonly spellcheck="false"><button class="btn" type="button" data-act="extcopy">Copy</button><button class="btn" type="button" data-act="extreset">Make a new key</button></span>
+        <span class="hint">Only this computer's ViralCut accepts it, and the extension can only add video links. Making a new key disconnects every browser until you press Connect again.</span></label></details></section>`;
     }
     if (tab === "yt") {
       const Y = await api("/api/youtube"), M = Y.mode, PT = await api("/api/potoken");
@@ -2723,6 +2741,13 @@ document.addEventListener("click", async e => {
         return toast(n ? `${n} of ${r.discover.tested.length} models answered. The best are marked Preferred.` : (r.discover.note || "No model answered."), n ? "ok" : "bad");
       } finally { b.disabled = false; b.textContent = was; }
     }
+    if (a === "extconnect") {
+      const r = await send("/api/ext/pair/new", {}), box = $("#ext_code"), left = $("#ext_left"); let n = r.seconds;
+      box.textContent = r.code.slice(0, 3) + " " + r.code.slice(3);
+      clearInterval(window._extTimer);
+      window._extTimer = setInterval(() => { n--; if (!$("#ext_code")) return clearInterval(window._extTimer); if (n <= 0) { clearInterval(window._extTimer); $("#ext_code").textContent = ""; $("#ext_left").textContent = "The code ran out. Press Connect for a new one."; } else $("#ext_left").textContent = `Type it into the extension within ${n} s.`; }, 1000);
+      left.textContent = `Type it into the extension within ${n} s.`; return;
+    }
     if (a === "extcopy") { try { await navigator.clipboard.writeText($("#ext_token").value); toast("Copied.", "ok"); } catch { $("#ext_token").select(); toast("Press Ctrl+C to copy.", "ok"); } return; }
     if (a === "extreset") { if (!(await ask("Make a new key?", "The extension stops working until you paste the new key into it.", "Make new key"))) return; await send("/api/ext/token/reset", {}); await drawSettings(); return toast("New key made.", "ok"); }
     if (a === "rowopts") { const it = rowItem(d.id); if (it) { it.open = !it.open; drawAtt(); } return; }
@@ -2754,7 +2779,8 @@ document.addEventListener("click", async e => {
       drawAtt(); $("#add")?.scrollIntoView({behavior: "smooth", block: "center"}); toast("The link is in the box. Change its settings, then press Make clips.", "ok"); return;
     }
     if (a === "undoclip") { await send(`/api/jobs/${d.j}/clips/${d.c}/undo`); toast("Went back to the earlier version.", "ok"); return tick(); }
-    if (a === "stopjob") { if (!(await ask("Stop this video?", "Clips already made are kept. A clip being cut right now is finished first.", "Stop it", true))) return; await send(`/api/jobs/${d.j}/cancel`); toast("Stopping.", "ok"); return tick(); }
+    if (a === "stopjob") { if (!(await ask("Stop this video?", "Clips already made are kept. Anything being downloaded or cut right now is stopped too.", "Stop it", true))) return; try { await send(`/api/jobs/${d.j}/cancel`); toast("Stopping.", "ok"); } catch (e) { toast(e.message || "It had just finished."); } return tick(); }
+    if (a === "stopnow") { try { await send(`/api/jobs/${d.j}/cancel`); toast("Stopped.", "ok"); } catch (e) { toast(e.message || "It had just finished."); } return tick(); }
     if (a === "menu") return $("#app").classList.toggle("open");
     if (a === "collapse") { const m = $("#app").classList.toggle("mini"); try { localStorage.setItem("mini", m ? "1" : ""); } catch {} return; }
     if (a === "toggleopts") { const p = $(".composer-opts"), open = !p.classList.contains("open"); p.classList.toggle("open", open); p.inert = !open; b.classList.toggle("on", open); b.setAttribute("aria-expanded", String(open)); return; }
@@ -2970,7 +2996,8 @@ $("#main").addEventListener("scroll", () => $(".topbar").classList.toggle("stuck
   loop();
   if (S.status.tour && !$("#formdlg").open) setTimeout(startTour, 500);   // once, the first time someone signs in
   checkNew(true);
-  setInterval(async () => { try { S.status = await api("/api/status"); drawShell(); if (S.view === "overview") drawOverview(); checkNew(); } catch {} }, 15000);
+  setInterval(async () => { try { S.status = await api("/api/status"); drawShell(); if (S.view === "overview") drawOverview(); checkNew(); pullExt(); } catch {} }, 15000);
+  pullExt();
 })();
 </script>
 </body>

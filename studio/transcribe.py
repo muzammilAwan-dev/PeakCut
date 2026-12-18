@@ -10,7 +10,7 @@ import time
 
 import numpy as np
 
-from . import applog, config
+from . import applog, config, ctx
 
 _lock = threading.Lock()
 
@@ -267,6 +267,7 @@ def transcribe(audio: np.ndarray, on_progress=None) -> list:
 
     def decode(group):
         global _remote_down_until
+        ctx.check()
         segs = [seg for _, _, seg in group]
         got = None
         while got is None:
@@ -293,7 +294,8 @@ def transcribe(audio: np.ndarray, on_progress=None) -> list:
                     got = None
                     raise
                 continue
-            time.sleep(0.02)
+            ctx.sleep(0.02)
+            ctx.check()
         out = [_words(tok, ts, a, b) for (a, b, _), (tok, ts) in zip(group, got)]
         done[0] += 1
         if on_progress:
@@ -306,7 +308,7 @@ def transcribe(audio: np.ndarray, on_progress=None) -> list:
     if workers > 1 and len(groups) > 1:
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(min(workers, len(groups)), thread_name_prefix="asr") as ex:
-            results = list(ex.map(decode, groups))
+            results = list(ex.map(ctx.bind(decode), groups))
     else:
         results = [decode(g) for g in groups]
     for out in results:

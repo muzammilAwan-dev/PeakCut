@@ -23,12 +23,12 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 
 from . import admin as admins
 from . import account, load
-from . import (accounts, ai, alerts, applog, auth, potoken, subs, ytaccess, config, creators, ctx, db, exttoken, jobs, live, media, pool, posting,
+from . import (accounts, ai, alerts, applog, auth, potoken, subs, ytaccess, config, creators, ctx, db, exttoken, extinbox, jobs, live, media, pool, posting,
                profiles, render, safe, transcribe, updates, usage)
 
 app = FastAPI(title="ViralCut", docs_url=None, redoc_url=None, openapi_url=None)
 WEB = config.ROOT / "web"
-OPEN = ("/api/ext/clip", "/api/ext/cookies", "/api/auth/", "/pub/", "/api/public", "/auth/google/", "/auth/verify", "/brand/", "/assets/", "/healthz", "/favicon.ico", "/robots.txt", "/sitemap.xml")
+OPEN = ("/api/ext/clip", "/api/ext/cookies", "/api/ext/state", "/api/ext/preview", "/api/ext/pair", "/api/auth/", "/pub/", "/api/public", "/auth/google/", "/auth/verify", "/brand/", "/assets/", "/healthz", "/favicon.ico", "/robots.txt", "/sitemap.xml")
 PAGES = {"/": "landing.html", "/login": "auth.html", "/signup": "auth.html", "/reset": "reset.html",
          "/privacy": "legal.html", "/terms": "legal.html", "/acceptable-use": "legal.html"}
 VIDEO_TYPES = {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".ts", ".flv"}
@@ -45,6 +45,12 @@ BOOT = f"{int(time.time()) % 100000:x}"     # part of every sync token, so pages
 async def _more_threads():
     import anyio.to_thread
     anyio.to_thread.current_default_thread_limiter().total_tokens = int(config.env("PEAKCUT_REQUEST_THREADS", "64"))
+
+
+@app.on_event("shutdown")
+def _shutdown():
+    """Closing the app (Ctrl+C or the window): running programs and waits end at once, so closing does not hang; videos in the middle are picked up again on the next start."""
+    jobs.stop_all()
 
 
 @app.on_event("startup")
@@ -91,7 +97,7 @@ class Gate:
 
         if method not in ("GET", "HEAD", "OPTIONS"):
             origin = req.headers.get("origin")
-            from_extension = path in ("/api/ext/clip", "/api/ext/cookies") and (origin or "").startswith(("chrome-extension://", "moz-extension://"))
+            from_extension = path in ("/api/ext/clip", "/api/ext/cookies", "/api/ext/state", "/api/ext/preview", "/api/ext/pair") and (origin or "").startswith(("chrome-extension://", "moz-extension://"))
             if origin and not from_extension and urlparse(origin).netloc != req.headers.get("host") and origin.rstrip("/") != config.PUBLIC_URL:
                 return await deny(403, "Cross-site requests are not allowed.")
             # Only the upload may be big. Everything else is a small form, and is cut off at 256 KB whatever its
@@ -1522,7 +1528,7 @@ def pool_preview(request: Request, body: dict = Body(default={})):
     _admin(request)
     try:
         chars = max(500, min(200_000, int(body.get("chars") or 12_000)))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         chars = 12_000
     return pool.get().preview("x" * chars)
 
@@ -1652,27 +1658,102 @@ def ext_token_reset(request: Request):
     return {"token": exttoken.reset(u.id)}
 
 
-@app.post("/api/ext/clip")
-def ext_clip(request: Request, body: dict = Body(...)):
+def _ext_user(request: Request) -> str:
+    """The person a valid extension key belongs to, or a refusal (wrong keys are slowed down)."""
     uid = exttoken.owner_of(request.headers.get("x-token", ""))
     if not uid:
         _throttle("extbad:" + (request.client.host if request.client else "?"), 10, 600, "Too many wrong keys. Wait a few minutes.")
-        raise HTTPException(401, "The extension's key is wrong or was replaced. Copy it again from Settings.")
+        raise HTTPException(401, "The extension is not connected (or its key was replaced). Press Connect in ViralCut, Settings, Browser extension.")
+    return uid
+
+
+@app.post("/api/ext/pair/new")
+def ext_pair_new(request: Request):
+    """The owner presses Connect: a 6 digit code to type into the extension once."""
+    return exttoken.new_code(_admin(request).id)
+
+
+@app.post("/api/ext/pair")
+def ext_pair(request: Request, body: dict = Body(...)):
+    """The extension trades the 6 digits for the key. Open route, so guesses are slowed down hard (a code lives two minutes)."""
+    _throttle("extpair:" + (request.client.host if request.client else "?"), 8, 600, "Too many tries. Press Connect in ViralCut again in a few minutes.")
+    key = exttoken.redeem(body.get("code", ""))
+    if not key:
+        raise HTTPException(400, "That code is wrong or has run out. Press Connect in ViralCut for a new one.")
+    return {"token": key}
+
+
+def _recent(uid: str, n: int = 5) -> list:
+    with ctx.as_user(uid):
+        js = sorted((j for j in jobs.all_jobs() if j.get("user") == uid and j.get("kind") == "video"), key=lambda j: j.get("created", 0), reverse=True)[:n]
+    return [{"id": j["id"], "title": (j.get("title") or j["source"].get("name") or "")[:120], "status": j.get("status"), "stage": j.get("stage") or "",
+             "clips": sum(1 for c in j.get("clips", []) if c.get("status") == "done")} for j in js]
+
+
+@app.post("/api/ext/state")
+def ext_state(request: Request):
+    """What the extension's popup shows: connected or not, how busy, the last few videos, and what is waiting for options."""
+    uid = _ext_user(request)
+    run = [j for j in jobs.all_jobs() if j.get("user") == uid and j.get("kind") == "video" and j.get("status") in ("queued", "running")]
+    return {"ok": True, "version": (updates.current() or "")[:7], "running": len(run), "waiting": len(extinbox.items(uid)),
+            "recent": _recent(uid), "defaults": {k: jobs.DEFAULTS[k] for k in ("max_clips", "min_len", "max_len", "quality", "mode", "captions")}}
+
+
+@app.post("/api/ext/preview")
+def ext_preview(request: Request, body: dict = Body(...)):
+    """Title, length and picture of the video the person is on, so the popup shows what it is about to send."""
+    uid = _ext_user(request)
+    url = str(body.get("url", "")).strip()[:500]
+    if not media.site_allowed(url):
+        raise HTTPException(400, "Open a YouTube, Twitch or Kick video first.")
+    _throttle("extprev:" + uid, 12, 60)
+    try:
+        return _lookup(media.preview, url)
+    except media.YouTubeBlocked as e:
+        raise HTTPException(503, str(e))
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(422, "Couldn't read that video. Check it is public.")
+
+
+@app.post("/api/ext/clip")
+def ext_clip(request: Request, body: dict = Body(...)):
+    """mode "start": make clips now with the options the extension sent. Anything else (the default): the link waits in
+    the app's Home box so the person picks the options there. Nothing is ever started by a link alone."""
+    uid = _ext_user(request)
     url = str(body.get("url", "")).strip()
     if urlparse(url).scheme not in ("http", "https"):
         raise HTTPException(400, "Only web links to videos can be added.")
-    with ctx.as_user(uid):
-        job = create_from_link({"url": url})
-        ctx.bump()
-    return {"ok": True, "id": job["id"], "title": job.get("title") or "", "message": "Added. Open ViralCut to see it."}
+    if body.get("mode") == "start":
+        with ctx.as_user(uid):
+            job = create_from_link({"url": url, "options": body.get("options") if isinstance(body.get("options"), dict) else {}})
+            ctx.bump()
+        return {"ok": True, "mode": "start", "id": job["id"], "title": job.get("title") or "", "message": "Started. It is being clipped now."}
+    if not media.site_allowed(url):
+        raise HTTPException(400, "Paste a full link to a YouTube, Twitch or Kick video.")
+    item = extinbox.add(uid, url, body.get("title", ""))
+    return {"ok": True, "mode": "inbox", "id": item["id"], "title": item["title"], "message": "Added. Open ViralCut to choose the options and press Make clips."}
+
+
+@app.get("/api/ext/inbox")
+def ext_inbox(request: Request):
+    return {"items": extinbox.items(_me(request).id)}
+
+
+@app.post("/api/ext/inbox/clear")
+def ext_inbox_clear(request: Request, body: dict = Body(...)):
+    raw = body.get("ids")
+    ids = [i for i in (raw if isinstance(raw, list) else []) if isinstance(i, str)][:50]      # anything but a list is just "nothing to remove"
+    return {"removed": extinbox.remove(_me(request).id, ids)}
 
 
 @app.post("/api/ext/cookies")
 def ext_cookies(request: Request, body: dict = Body(...)):
     """The extension's YouTube sign-in (only the YouTube lines are kept, and only if YouTube access is on here too)."""
-    if not exttoken.owner_of(request.headers.get("x-token", "")):
-        _throttle("extbad:" + (request.client.host if request.client else "?"), 10, 600, "Too many wrong keys. Wait a few minutes.")
-        raise HTTPException(401, "The extension's key is wrong or was replaced. Copy it again from Settings.")
+    _ext_user(request)
     _throttle("extcookies", 120, 3600)
     ok, msg = ytaccess.receive_from_extension(body.get("cookies", ""))
     if not ok:

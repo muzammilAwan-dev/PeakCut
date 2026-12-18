@@ -5,7 +5,7 @@ Whisper-style tools write (with or without a time for every word). Everything in
 and checked here, and stored as plain words with times, nothing else.
 """
 import json
-import os
+import math
 import re
 import time
 import uuid
@@ -103,6 +103,8 @@ def _from_json(data) -> list:
             a, b = float(sg.get("start", sg.get("s"))), float(sg.get("end", sg.get("e")))
         except (TypeError, ValueError):
             continue
+        if not (math.isfinite(a) and math.isfinite(b)):      # NaN and Infinity are valid in Python's JSON reader but are not times
+            continue
         timed = []
         for w in sg.get("words") or []:
             if not isinstance(w, dict):
@@ -110,6 +112,8 @@ def _from_json(data) -> list:
             try:
                 ws, we = float(w.get("start", w.get("s"))), float(w.get("end", w.get("e")))
             except (TypeError, ValueError):
+                continue
+            if not (math.isfinite(ws) and math.isfinite(we)):
                 continue
             t = _clean(w.get("word", w.get("w", "")))
             if t:
@@ -137,7 +141,7 @@ def parse(raw: bytes, name: str = "") -> dict:
         raise SubsError("This file is empty.")
     text = _decode(raw)
     head = text.lstrip()[:1]
-    if head in "{[":
+    if head and head in "{[":
         try:
             data = json.loads(text)
         except (ValueError, RecursionError):
@@ -158,7 +162,7 @@ def parse(raw: bytes, name: str = "") -> dict:
     last = 0.0
     for w in words:                      # times only move forward, and every word has some length
         w["s"] = max(w["s"], last)
-        w["e"] = max(w["e"], w["s"] + 0.05)
+        w["e"] = min(max(w["e"], w["s"] + 0.05), MAX_SECONDS + 1)
         last = w["s"]
     return {"words": words, "language": _guess_language(words), "minutes": round(words[-1]["e"] / 60, 1), "name": re.split(r"[\\/]", str(name))[-1][:80]}
 

@@ -41,3 +41,50 @@ async function vcSendYouTubeCookies() {
     return { ok: false, message: "Could not reach ViralCut. Is it running on this computer?" };
   }
 }
+
+
+// ---- shared by the popup and the background page --------------------------------------------------------------
+// The video address, without the parts that only mean "where I was" (list, time, tracking), or null if it is not a video page.
+function vcVideoUrl(raw) {
+  let u;
+  try { u = new URL(raw); } catch { return null; }
+  if (!/^https?:$/.test(u.protocol)) return null;
+  const h = u.hostname.toLowerCase().replace(/^www\.|^m\./, "");
+  if (h === "youtube.com" || h === "music.youtube.com") {
+    const v = u.searchParams.get("v");
+    if (u.pathname === "/watch" && /^[\w-]{11}$/.test(v || "")) return "https://www.youtube.com/watch?v=" + v;
+    const m = u.pathname.match(/^\/(shorts|live|embed)\/([\w-]{11})/);
+    if (m) return "https://www.youtube.com/" + m[1] + "/" + m[2];
+    return null;
+  }
+  if (h === "youtu.be") return /^\/[\w-]{11}$/.test(u.pathname) ? "https://youtu.be" + u.pathname : null;
+  if (h === "twitch.tv") return /^\/(videos\/\d{6,}|[\w]+\/clip\/[\w-]+)$/.test(u.pathname) ? "https://www.twitch.tv" + u.pathname : null;
+  if (h === "clips.twitch.tv") return /^\/[\w-]{6,}$/.test(u.pathname) ? "https://clips.twitch.tv" + u.pathname : null;
+  if (h === "kick.com") return /^\/[\w-]+\/(videos?|clips?)\/[\w-]{6,}/.test(u.pathname) ? "https://kick.com" + u.pathname : null;
+  return null;
+}
+
+// Calls ViralCut. Never throws: {ok, status, data, offline}. status 401 means "not connected (any more)".
+async function vcCall(path, body) {
+  const saved = await chrome.storage.local.get(["server", "token"]);
+  const server = vcServer(saved.server);
+  if (!server) return { ok: false, status: 0, data: { detail: "The address must be this computer." } };
+  try {
+    const r = await fetch(server + path, { method: "POST", headers: { "Content-Type": "application/json", "X-Token": saved.token || "" }, body: JSON.stringify(body || {}) });
+    const data = await r.json().catch(() => ({}));
+    return { ok: r.ok, status: r.status, data };
+  } catch {
+    return { ok: false, status: 0, offline: true, data: { detail: "ViralCut is not running." } };
+  }
+}
+
+// Open ViralCut in a tab that already shows it, or a new one.
+async function vcOpen(path) {
+  const saved = await chrome.storage.local.get(["server"]);
+  const server = vcServer(saved.server) || VC_DEFAULT_SERVER;
+  const tabs = await chrome.tabs.query({ url: [server + "/*"] });
+  if (tabs.length) {
+    await chrome.tabs.update(tabs[0].id, { active: true, url: path ? server + path : undefined });
+    await chrome.windows.update(tabs[0].windowId, { focused: true });
+  } else await chrome.tabs.create({ url: server + (path || "/app") });
+}

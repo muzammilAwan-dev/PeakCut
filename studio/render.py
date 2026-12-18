@@ -8,8 +8,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from . import config, reframe
-from .media import NO_WINDOW, run
+from . import config, proc, reframe
+from .media import run
 
 W, H = config.OUT_W, config.OUT_H
 
@@ -307,9 +307,8 @@ def preview_frame(src: Path, clip: dict, words: list, src_w: int, src_h: int) ->
         for f in config.FONTS_DIR.glob("*.ttf"):
             shutil.copyfile(f, work / "f" / f.name)
         fc = _filter(layout, fg_h, None) + "[v0]ass=p.ass:fontsdir=f[v]"
-        p = subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{start:.2f}", "-t", f"{at + 1:.2f}", "-i", str(src), "-filter_complex", fc,
-                            "-map", "[v]", "-ss", f"{at:.2f}", "-frames:v", "1", "-q:v", "4", "p.jpg"], cwd=work, capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", creationflags=NO_WINDOW, timeout=60)
+        p = proc.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{start:.2f}", "-t", f"{at + 1:.2f}", "-i", str(src), "-filter_complex", fc,
+                      "-map", "[v]", "-ss", f"{at:.2f}", "-frames:v", "1", "-q:v", "4", "p.jpg"], cwd=work, timeout=60)
         if p.returncode != 0 or not (work / "p.jpg").is_file():
             raise RuntimeError("Could not draw a preview: " + (p.stderr or "")[-300:])
         return (work / "p.jpg").read_bytes()
@@ -356,8 +355,7 @@ def _render_in(work: Path, src: Path, out_dir: Path, name: str, start, end, layo
     encoders.append(("x264", ["yuv420p", "-c:v", "libx264", "-crf", "21", "-preset", "veryfast"]))
     err = None
     for label, enc in encoders:
-        p = subprocess.run(base + enc + [f"{name}.mp4"], cwd=work, capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", creationflags=NO_WINDOW, timeout=1800)
+        p = proc.run(base + enc + [f"{name}.mp4"], cwd=work, timeout=1800)
         if p.returncode == 0:
             if label == "qsv":
                 _qsv_ok = True

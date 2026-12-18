@@ -22,6 +22,7 @@ CLAUDE.local.md
 .idea/
 *.bat
 !installer/*.bat
+!tools/*.bat
 Thumbs.db
 .DS_Store
 
@@ -34,3 +35,16 @@ venv/
 claude-pack/
 unpacked/
 baseline-windows.txt
+
+# ---- build output and tool caches (made by tools/build_portable.py, ruff and friends)
+tools/dist/
+dist/
+build/
+*.egg-info/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# ---- one computer's own check results (they hold local paths)
+yt-check.txt

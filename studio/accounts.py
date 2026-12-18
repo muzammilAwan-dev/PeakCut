@@ -253,7 +253,10 @@ def save_settings(patch: dict) -> dict:
             if k in ("paused", "tour_done"):
                 v = bool(v)
             elif k == "digest_hour":
-                v = max(0, min(23, int(v)))
+                try:
+                    v = max(0, min(23, int(v)))
+                except (OverflowError, ValueError):
+                    raise ValueError("The digest hour must be a number from 0 to 23.") from None
             else:
                 v = str(v).strip()[:300]
                 if k == "discord_webhook" and v and not v.startswith("https://discord.com/api/webhooks/"):

@@ -39,7 +39,7 @@ check("the browser-like request itself fails: the plain one is tried, nothing is
 seen.clear()
 try: media._download_track(Y(fail_browser="HTTP Error 429: Too Many Requests"), "https://x/y")
 except OSError: pass
-check("429 on the browser-like request: waited and tried the same way again, never gave up early", seen, ["browser"] * 4)
+check("429 on the browser-like request: waited and tried the same way again, never gave up early", seen, ["browser"] * (1 + len(media.SUBS_WAITS)))
 req = Path("requirements.txt").read_text(encoding="utf-8")
 check("curl-cffi is pinned to what yt-dlp 2026.10.21 allows", ("curl-cffi==0.16.3" in req, "yt-dlp==2026.10.21" in req), (True, True))
 print("ALL PASSED" if not fails else f"FAILED: {fails}"); sys.exit(1 if fails else 0)

@@ -28,15 +28,18 @@ A short map for contributors and AI coding assistants.
 | `studio/applog.py` | The log file (`data/logs/viralcut.log`): `applog.log(event, key=value...)`. Blanks keys. Never log prompts or video text |
 | `studio/potoken.py` | Optional "stronger YouTube access": downloads a GPL PO-token helper + its yt-dlp plugin on request (pinned in `pins.json` "optional", never bundled), runs it on 127.0.0.1 as a separate process, tells yt-dlp where it is. `media.pick_tracks` chooses the caption track (English / Hindi or Urdu / as spoken) |
 | `studio/ytaccess.py` | Opt-in browser sign-in for YouTube's bot check (`data/youtube.json`). Used only after a refusal; `media._retry_with_sign_in` retries once |
-| `extension/sync.js`, `extension/background.js` | Send the YouTube sign-in from the browser to `/api/ext/cookies` (only when the popup box is ticked); stored by `ytaccess.receive_from_extension` |
+| `extension/sync.js`, `extension/background.js` | Shared helpers (`vcVideoUrl` cleans the page address, `vcCall` the only way to reach the app, `vcOpen`), the right-click menu, and the YouTube sign-in sent to `/api/ext/cookies` (only when the popup box is ticked); stored by `ytaccess.receive_from_extension` |
+| `extension/popup.*` | The "Clip this" popup: connect with 6 digits, shows the video, remembers the options, "Make clips now" or "Choose more options in ViralCut", latest videos. Text from the page is shown as text only |
+| `studio/extinbox.py` | Videos sent from the extension that wait for the person to choose options (the app moves them into the Home box and clears them). The extension can never start a video without options it showed |
 | `studio/subs.py` | Subtitle files the person adds for one video (SRT, VTT, Whisper JSON from e.g. Google Colab): untrusted input cleaned, limited, stored per user by random id in `data/users/.../subs/` (kept 14 days); used by `jobs` instead of YouTube captions and our own speech model |
 | `studio/launch.py` | What the portable `ViralCut.bat` runs: free port, waits for `/healthz`, opens the browser, plain-words failures, fetches the speech model in the background the first time |
 | `web/colab/` | The free Colab subtitle script and the audio extractor (.bat), served by `GET /api/colab/{name}` (fixed list) |
+| `studio/proc.py` | The one way to run ffmpeg: `proc.run` registers the program with the video's Stop button (`ctx.Scope`) so Stop kills it. Never call `subprocess.run` for ffmpeg in `studio/` |
 | `studio/trace.py` | Per-video paper trail in `trace/`: transcript and every AI prompt with its reply (default on without sign-in) |
 | `studio/llmcache.py` | Remembers AI answers (by prompt) so asking again costs nothing |
 | `studio/vault.py` | Seals saved keys with Windows DPAPI (falls back to plain text, never loses a key) |
 | `studio/reframe.py` | Optional follow-the-face crop (OpenCV, default off) |
-| `studio/exttoken.py` | The pairing key for the browser extension in `extension/` |
+| `studio/exttoken.py` | The pairing key for the browser extension in `extension/`, and the one-time 6 digit code that hands it over (2 minutes, once) |
 | `studio/evalkit.py`, `tools/eval.py` | Scores clip picking against human picks (`docs/EVAL.md`) |
 | `tools/build_portable.py`, `tools/fill_pins.py` | Builds the portable zip; fills `studio/pins.json` from release pages |
 | `studio/usage.py` | The record of AI calls and tokens shown on the AI usage page |
@@ -50,6 +53,8 @@ A short map for contributors and AI coding assistants.
 | `web/index.html` | The whole signed-in app, one file, no build step |
 
 ## Rules worth knowing
+
+- **Stop**: each video has a `ctx.Scope` (`jobs.scope_for`). Long work must end when it is stopped: call `ctx.check()` in loops, use `ctx.sleep` instead of `time.sleep`, run programs through `proc.run`, give yt-dlp `media._stop_hook`, and pass the scope to other threads with `ctx.bind`. `ctx.Stopped` is a `BaseException` on purpose (`except Exception` fallbacks must not swallow it); a worker that never reacts is bypassed after `jobs.FORCE_AFTER` seconds.
 
 - **Sign-in is off by default** (`config.ACCOUNTS`): every request then belongs to one built-in owner
   (`auth.local_user()`). With `PEAKCUT_ACCOUNTS=1` it is a normal multi-user site. Both paths are tested.

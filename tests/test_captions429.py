@@ -15,6 +15,7 @@ from studio import media
 AUTO = json.dumps({"events": [{"tStartMs": i * 1000, "segs": [{"utf8": "hello", "tOffsetMs": 0}, {"utf8": " world", "tOffsetMs": 400}]} for i in range(60)]}).encode()
 slept, asked = [], []
 media._sleep = lambda s: slept.append(s)
+media.CAPTION_CLIENTS = ()          # this file is about waiting and trying again; the other ways are in test_captionways.py
 class FakeYDL:
     answers = []                       # what each download does, in order: bytes or an error text
     def __init__(self, info): self.i = info
@@ -35,9 +36,9 @@ URL = "https://youtu.be/abcdefghijk"
 setup(info("en")); FakeYDL.answers = ["HTTP Error 429: Too Many Requests", "HTTP Error 429: Too Many Requests", AUTO]
 r = media.youtube_words(URL)
 check("429 twice, then it works: the captions are used", (r[2], len(r[0])), ("auto", 120))
-check("it waited a little longer each time", slept, [4, 12])
-setup(info("en", vid="refusedvid1")); slept.clear(); asked.clear(); FakeYDL.answers = ["HTTP Error 429: Too Many Requests"] * 5
-check("always refused: gives up after a few tries (English: our own model takes over)", (media.youtube_words(URL), slept, len(asked)), (None, [4, 12, 30], 4))
+check("it waited a little longer each time", slept, [3, 8])
+setup(info("en", vid="refusedvid1")); slept.clear(); asked.clear(); FakeYDL.answers = ["HTTP Error 429: Too Many Requests"] * 3
+check("always refused: gives up after a few tries (English: our own model takes over)", (media.youtube_words(URL), slept, len(asked)), (None, [3, 8], 3))
 setup(info("en", vid="notfoundvid")); slept.clear(); FakeYDL.answers = ["HTTP Error 404: Not Found"]
 check("a real 'not found' is not waited for", (media.youtube_words(URL), slept), (None, []))
 

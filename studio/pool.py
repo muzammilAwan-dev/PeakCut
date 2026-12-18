@@ -40,7 +40,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from . import applog, branding, jsoncheck, vault
+from . import applog, branding, ctx, jsoncheck, vault
 from .ledger import Ledger
 
 ADAPTERS = ("openai", "gemini")
@@ -381,7 +381,7 @@ def rank_model(mid: str, known=(), recommended=()) -> float:
 
 
 class Pool:
-    def __init__(self, catalog, ledger, settings, clock=time.time, sleep=time.sleep, transports=None,
+    def __init__(self, catalog, ledger, settings, clock=time.time, sleep=ctx.sleep, transports=None,
                  max_wait=75.0, total_wait=150.0, timeout=120.0, est_out=1500):
         self.catalog, self.ledger, self.settings = catalog, ledger, settings
         self.clock, self.sleep = clock, sleep
@@ -521,6 +521,7 @@ class Pool:
         started, tried = self.clock(), set()
         self._tl.purpose = purpose
         for _ in range(24):
+            ctx.check()                                   # a stopped video asks nothing more
             now = self.clock()
             everyone = self.explain(est_in, est_out, now)
             rows = [r for r in everyone if (r["provider"], r["model"]) not in tried]

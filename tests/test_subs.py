@@ -1,5 +1,5 @@
 """Subtitles the person adds (SRT, VTT, Whisper JSON): read safely, stored, used by a video. No network."""
-import json, os, sys, tempfile
+import json, math, os, sys, tempfile
 from pathlib import Path
 DATA = Path(tempfile.mkdtemp(prefix="pc-subs-"))
 os.environ["PEAKCUT_DATA"] = str(DATA)
@@ -90,6 +90,18 @@ check("the Colab script is valid Python with a language switch", (okpy, 'LANGUAG
 check("the .bat keeps Windows line endings", b"\r\n" in bt.content and b"\n" not in bt.content.replace(b"\r\n", b""), True)
 check("the script writes SRT that our reader accepts", all(x in sc.text for x in ("-->", ".srt", "utf-8")), True)
 
+# Audit: NaN / Infinity are valid in Python's JSON reader; they made the upload answer 500 and stored a file that is not valid JSON.
+_w = lambda end: ",".join('{"word":"w%d","start":%d,"end":%s}' % (i, i, end if i % 2 else i + 1) for i in range(40))
+for _lit in ("1e999", "NaN", "Infinity", "-Infinity"):
+    _raw = ('{"segments":[{"start":0,"end":60,"text":"a b","words":[%s]}]}' % _w(_lit)).encode()
+    _r = c.post("/api/subtitles?name=t.json", content=_raw, headers=H)
+    check(f"a Whisper JSON with a time of {_lit} is answered 200 or 400, never 500", _r.status_code in (200, 400), True)
+    if _r.status_code == 200:
+        check(f"  ...and what was kept ({_lit}) is plain finite numbers", all(math.isfinite(x["s"]) and math.isfinite(x["e"]) for x in subs.load(uid, _r.json()["id"])["words"]) and math.isfinite(_r.json()["minutes"]), True)
+_seg = '{"segments":[{"start":0,"end":NaN,"text":"%s"},{"start":0,"end":30,"text":"%s"}]}' % (" ".join("n%d" % i for i in range(30)), " ".join("k%d" % i for i in range(30)))
+_p = subs.parse(_seg.encode(), "s.json")
+check("a segment whose time is NaN is skipped, the good one is kept", (len(_p["words"]), math.isfinite(_p["minutes"])), (30, True))
+check("a file with only a byte-order mark says there are no subtitle lines (not 'looks like JSON')", "No subtitle lines" in (err(b"\xef\xbb\xbf  \n") or ""), True)
 page = Path("web/index.html").read_text(encoding="utf-8")
 check("the page has the add-subtitles buttons and the how-to", ('data-act="addsubs"' in page, 'data-act="copycolab"' in page, 'data-act="retrysubs"' in page), (True, True, True))
 check("the page offers both downloads", ("/api/colab/audio-extractor.bat" in page, "/api/colab/subtitles.py" in page), (True, True))

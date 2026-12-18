@@ -58,7 +58,10 @@ def _clean(data: dict) -> dict:
         v = data[k]
         if k in NUMERIC:
             lo, hi = NUMERIC[k]
-            v = max(lo, min(hi, int(float(v))))
+            try:
+                v = max(lo, min(hi, int(float(v))))
+            except (OverflowError, ValueError):          # "inf", "nan", 1e999, "abc"
+                raise ValueError(f"The setting \"{k}\" must be a number.") from None
         elif k in ("auto_watch", "autopost", "ai_only_on_spike"):
             v = bool(v)
         elif k == "channels":

@@ -1,17 +1,57 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Clip this</title><link rel="stylesheet" href="popup.css"></head>
 <body>
-  <h1>Clip this</h1>
-  <p id="page" class="small"></p>
-  <button id="go" type="button">Clip this video</button>
+  <header><img src="icons/48.png" alt="" width="24" height="24"><h1>Clip this</h1><span id="status" class="pill" role="status" aria-live="polite">...</span></header>
+
+  <!-- 1. not connected yet -->
+  <section id="v-connect" hidden>
+    <p class="lead">Connect this browser to your ViralCut. Once.</p>
+    <ol class="steps"><li>In ViralCut open <b>Settings, Browser extension</b></li><li>Press <b>Connect</b></li><li>Type the 6 digits here</li></ol>
+    <div class="row"><input id="code" inputmode="numeric" maxlength="7" autocomplete="off" placeholder="000 000" aria-label="6 digit code"><button id="pair" type="button">Connect</button></div>
+    <button id="open0" type="button" class="link">Open ViralCut</button>
+  </section>
+
+  <!-- 2. ViralCut is not running -->
+  <section id="v-off" hidden>
+    <p class="lead">ViralCut is not running.</p>
+    <p class="small">Start it on this computer (double-click <b>ViralCut.bat</b>), then try again.</p>
+    <button id="retry" type="button">Try again</button>
+  </section>
+
+  <!-- 3. not a video page -->
+  <section id="v-novideo" hidden>
+    <p class="lead">Open a video first.</p>
+    <p class="small">Works on a YouTube, Twitch or Kick video page. You can also right-click a video link and choose <b>Clip this video with ViralCut</b>.</p>
+  </section>
+
+  <!-- 4. a video: see it, choose, go -->
+  <section id="v-video" hidden>
+    <div class="vid"><div class="thumb" id="thumb"></div><div class="meta"><b id="vtitle"></b><span id="vsub" class="small"></span></div></div>
+    <p id="vwarn" class="warn" hidden></p>
+    <div class="opts">
+      <label>Clips<select id="o_max"><option>3</option><option>5</option><option>6</option><option>8</option><option>10</option><option>15</option></select></label>
+      <label>Length<select id="o_len"><option value="15-30">Short, 15-30 s</option><option value="15-60">Standard, 15-60 s</option><option value="30-90">Long, 30-90 s</option><option value="45-120">Story, 45-120 s</option></select></label>
+      <label>Spoken language<select id="o_captions"><option value="en">English</option><option value="hi">Hindi or Urdu</option><option value="spoken">Other language</option></select></label>
+      <label>Quality<select id="o_quality"><option value="480">480p (fast)</option><option value="720">720p</option><option value="1080">1080p</option></select></label>
+      <label class="wide">Type of video<select id="o_mode"><option value="stream">Game or stream</option><option value="podcast">Podcast or talk</option></select></label>
+    </div>
+    <label class="chk" id="fromrow" hidden><input id="from" type="checkbox"><span>Only from here on (<span id="fromat"></span>)</span></label>
+    <button id="go" type="button" class="main">Make clips now</button>
+    <button id="later" type="button" class="ghost">Choose more options in ViralCut</button>
+  </section>
+
   <p id="msg" role="status" aria-live="polite"></p>
-  <details id="setup"><summary>Settings</summary>
+
+  <section id="recent" hidden><h2>Your latest</h2><ul id="rlist"></ul><button id="open1" type="button" class="link">Open ViralCut</button></section>
+
+  <details id="more"><summary>Settings</summary>
     <label>ViralCut address <input id="server" type="text" spellcheck="false" placeholder="http://127.0.0.1:8765"></label>
-    <label>Key (Settings, Browser extension, in ViralCut) <input id="token" type="password" spellcheck="false" autocomplete="off"></label>
-    <button id="save" type="button" class="plain">Save</button>
+    <label>Key instead of the 6 digits <input id="token" type="password" spellcheck="false" autocomplete="off"></label>
+    <button id="save" type="button" class="ghost">Save</button>
+    <label class="chk"><input id="share" type="checkbox"><span>Let ViralCut use my YouTube sign-in if YouTube asks "confirm you are not a bot"</span></label>
+    <p class="note">Sent only to ViralCut on this computer, and only after you also switch on Settings, YouTube access in ViralCut. Use a spare Google account.</p>
+    <button id="forget" type="button" class="link">Disconnect this browser</button>
   </details>
-  <label class="chk"><input id="share" type="checkbox"> Let ViralCut use my YouTube sign-in if YouTube asks "confirm you are not a bot"</label>
-  <p class="note">It is sent only to ViralCut on this computer, and only after you also switch on Settings, YouTube access in ViralCut. Use a spare Google account.</p>
   <script src="sync.js"></script>
   <script src="popup.js"></script>
 </body></html>

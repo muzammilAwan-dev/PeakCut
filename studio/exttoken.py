@@ -7,6 +7,8 @@ import hmac
 import json
 import os
 import secrets
+import threading
+import time
 from pathlib import Path
 
 from . import config
@@ -57,3 +59,30 @@ def owner_of(candidate: str):
     if not d or not cand or not hmac.compare_digest(cand.encode("utf-8"), d["token"].encode("utf-8")):
         return None
     return d["uid"]
+
+
+# ---- pairing by a short code: the owner presses "Connect" in the app, the extension asks for the 6 digits once.
+CODE_FOR = 120                      # seconds a code works
+_codes: dict = {}                   # code -> (expires, uid)
+_codes_lock = threading.Lock()
+
+
+def new_code(uid: str) -> dict:
+    """A one-time 6 digit code (replaces any earlier one). Works once, for two minutes."""
+    with _codes_lock:
+        _codes.clear()
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        _codes[code] = (time.time() + CODE_FOR, uid)
+    return {"code": code, "seconds": CODE_FOR}
+
+
+def redeem(code: str):
+    """The key for a valid code (and the code is used up), or None."""
+    code = "".join(ch for ch in str(code or "") if ch.isdigit())
+    with _codes_lock:
+        got = _codes.pop(code, None) if len(code) == 6 else None
+        for k in [k for k, v in _codes.items() if v[0] < time.time()]:
+            _codes.pop(k, None)
+    if not got or got[0] < time.time():
+        return None
+    return token_for(got[1])

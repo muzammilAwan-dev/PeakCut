@@ -44,6 +44,7 @@ check("a skipped translation is explained for the log", (sp, "auto:en is a trans
 WORDS = json.dumps({"events": [{"tStartMs": i * 1000, "segs": [{"utf8": "hello", "tOffsetMs": 0}, {"utf8": " world", "tOffsetMs": 400}]} for i in range(60)]}).encode()
 asked, slept = [], []
 media._sleep = lambda s: slept.append(s)
+media.CAPTION_CLIENTS = ()          # the other ways have their own test (test_captionways.py)
 class FakeYDL:
     answers = []
     def __init__(self, info): self.i = info
@@ -106,7 +107,7 @@ check("a job takes English, Hindi or Urdu, or as spoken", [jobs.clean_options({"
 check("anything else becomes English; an empty value is left out", (jobs.clean_options({"captions": "klingon"}), jobs.clean_options({"captions": ""})), ({"captions": "en"}, {}))
 check("a creator keeps the choice and cleans nonsense", (creators._clean({"captions": "hi"})["captions"], creators._clean({"captions": "x"})["captions"]), ("hi", "en"))
 src = Path("studio/jobs.py").read_text(encoding="utf-8")
-check("the job passes the choice to the caption lookup", 'prefer=media.caption_choice(o.get("captions"))' in src, True)
+check("the job passes the choice to the caption lookup", 'media.caption_choice(o.get("captions"))' in src and "youtube_words_patiently(job, src" in src, True)
 check("a creator's choice is the starting point of its videos", '"mode", "captions") if k in c' in src, True)
 page = Path("web/index.html").read_text(encoding="utf-8")
 check("the page has the switch in the composer, in each video's settings, and in a creator's settings",

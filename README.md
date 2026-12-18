@@ -76,7 +76,7 @@ Use the portable zip: unzip it, double-click `ViralCut.bat`, and your browser op
 - **Trace files:** `trace/transcript.txt` and `trace/ai-*.txt` inside each video's folder show what was heard and exactly what the AI was asked and answered. Set `PEAKCUT_TRACE=0` to switch off.
 - **Stop and Undo:** a running video can be stopped; each clip keeps one previous version you can bring back.
 - **Follow the face (optional):** `pip install -r requirements-optional.txt` adds a crop that follows the speaker. Without it the layout is simply not offered.
-- **Browser extension:** `extension/` (see its README) sends the page you are on to ViralCut. Settings, **Browser extension** shows the pairing key.
+- **Browser extension:** `extension/` (see its README) shows the video you are on, lets you pick the main options and starts it, or sends it to the Home box to choose more options there. Connect once: Settings, **Browser extension**, press Connect, type the 6 digits into the extension.
 - **Saved keys** are sealed with Windows DPAPI when available.
 - **Names:** settings are `VIRALCUT_*`; the old `PEAKCUT_*` names still work.
 

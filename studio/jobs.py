@@ -9,6 +9,7 @@ import threading
 import time
 import traceback
 import uuid
+import weakref
 from pathlib import Path
 
 from . import applog, brain, config, creators, trace, ctx, load, media, render, roman, safe, subs, transcribe, usage
@@ -123,7 +124,10 @@ def clean_options(options) -> dict:
             continue
         if k in LIMITS:
             lo, hi = LIMITS[k]
-            v = max(lo, min(hi, int(float(v))))
+            try:
+                v = max(lo, min(hi, int(float(v))))
+            except (OverflowError, ValueError):          # "inf", "nan", 1e999, "abc": a plain answer, not a server error
+                raise ValueError(f"The setting \"{k}\" must be a number.") from None
         elif k == "mode":
             v = brain.mode_of(v)
         elif k == "captions":                    # which language to read: en, hi (Hindi or Urdu) or spoken
@@ -188,8 +192,28 @@ def save(job):
         tmp.replace(d / "job.json")
 
 
-class Cancelled(Exception):
-    """The owner stopped this video, or the supervisor found it stuck."""
+Cancelled = ctx.Stopped        # the owner stopped this video, or the supervisor found it stuck (also raised from media, transcribe and proc)
+
+_scopes = weakref.WeakValueDictionary()      # video id -> its Stop button (lives while some work of that video runs)
+_closing = False                             # the server is shutting down: running videos are left to be picked up again on the next start
+FORCE_AFTER = 12                             # seconds after Stop before the page is told "Stopped" even if the worker has not noticed yet
+
+
+def scope_for(jid) -> ctx.Scope:
+    with _lock:
+        sc = _scopes.get(jid)
+        if sc is None or sc.event.is_set():
+            sc = ctx.Scope()
+            _scopes[jid] = sc
+        return sc
+
+
+def stop_all():
+    """The server is closing: end every running program and wait, so closing does not wait for long cuts and downloads."""
+    global _closing
+    _closing = True
+    for sc in list(_scopes.values()):
+        sc.stop("The app was closed.")
 
 
 def _check(job):
@@ -228,6 +252,7 @@ def cancel(jid, uid=None, reason="Stopped by you.") -> bool:
         job = _jobs.get(jid)
         if not job or (uid is not None and job["user"] != uid) or job.get("status") not in ("queued", "running"):
             return False
+        again = bool(job.get("cancel"))
         job["cancel"], job["cancel_reason"] = True, reason
         was_waiting = job["status"] == "queued"
     if was_waiting:
@@ -235,8 +260,36 @@ def cancel(jid, uid=None, reason="Stopped by you.") -> bool:
         job.pop("resume", None)
         save(job)
     else:
+        job["stage"] = "Stopping..."               # the page says so at once; the worker ends within a moment
+        job["cancel_at"] = job.get("cancel_at") or time.time()
         save(job)
+        sc = _scopes.get(jid)
+        if sc:
+            sc.stop(reason)                         # wakes every wait and kills the running ffmpeg
+        applog.log("job.stop_asked", job=str(jid)[:12], worker_found=bool(sc), again=again)
+        if again:
+            _force_stopped(jid)                     # pressed twice: no more waiting for the worker
+        else:
+            t = threading.Timer(FORCE_AFTER, _force_stopped, (jid,))
+            t.daemon = True
+            t.start()
     return True
+
+
+def _force_stopped(jid):
+    """The worker did not end by itself in time (it may sit in a call that cannot be interrupted, like one slow AI answer).
+    The page is told "Stopped" now so the person is not left waiting; the worker thread ends on its own a little later and
+    its result is thrown away."""
+    job = _jobs.get(jid)
+    if not job or job.get("status") != "running" or not job.get("cancel"):
+        return
+    for c in job["clips"]:
+        if c.get("status") in ("queued", "rendering"):
+            c.update(status="error", error="The video stopped before this clip was made.")
+    job.pop("cancel_at", None)
+    job.update(status="error", error=job.get("cancel_reason") or "Stopped by you.", stage="Stopped", beat=time.time())
+    applog.log("job.stop_forced", job=str(jid)[:12], after_s=FORCE_AFTER)
+    save(job)
 
 
 STALL = 20 * 60          # seconds without any sign of life before the supervisor stops a video
@@ -680,12 +733,34 @@ def plan_blocks(lo, hi, span, instant: bool):
     while the rest is still being written. When the whole transcript is there at once (YouTube's captions) there is nothing to wait
     for: it is one block, and the AI reads it in overlapping 15-minute windows and the best moments of the WHOLE video are kept,
     instead of the best one or two of every 10 minutes."""
-    step = BLOCK * 16000 if span > PROGRESSIVE_FROM and not instant else hi - lo
+    step = max(1, BLOCK * 16000 if span > PROGRESSIVE_FROM and not instant else hi - lo)      # never 0: range() refuses a step of 0
     return [(x, min(hi, x + step)) for x in range(lo, hi, step)] or [(lo, hi)]
 
 
 # Whole video or pieces is decided by whole_is_faster() (below), from the measured speeds; there is no fixed length any more.
 PAD = 8                # seconds kept either side of a fetched piece, so clips can be re-trimmed
+
+
+CAPTION_PARKS = (45, 120)       # seconds the video waits, twice, when YouTube keeps refusing its captions (a rush often passes); then it stops and offers "Add subtitles"
+
+
+def youtube_words_patiently(job, url, covers, prefer):
+    """media.youtube_words, and when YouTube is refusing the captions (not when there are none) wait and ask again: the page shows the
+    countdown, Stop works at any moment. After the last try the error goes through as before (the video offers "Add subtitles and try again")."""
+    for n in range(len(CAPTION_PARKS) + 1):
+        try:
+            return media.youtube_words(url, covers, prefer=prefer)
+        except media.CaptionsUnavailable as e:
+            if not e.blocked or n >= len(CAPTION_PARKS):
+                raise
+            left = float(CAPTION_PARKS[n])
+            applog.log("job.captions_wait", job=str(job.get("id", ""))[:12], seconds=round(left), attempt=n + 1)
+            while left > 0:
+                _set(job, stage=f"YouTube is limiting captions. Trying again in {int(math.ceil(left))} s")
+                step = min(left, 5.0)
+                ctx.sleep(step)
+                left -= step
+            _set(job, stage="Asking YouTube for the captions again")
 
 
 PIECE_PARALLEL = 4         # pieces fetched at once: each runs at about its own length in time, so several together cost little more than one
@@ -739,6 +814,9 @@ def _covers(words: list, start: float, end: float) -> bool:
     return len(inside) >= 25 * minutes and inside[-1]["s"] >= start + 0.85 * (end - start)
 
 
+OUTSIDE = "The part of the video you chose starts after the video ends. Choose a part inside the video under Options."
+
+
 def _run_job(job):
     import math
     from concurrent.futures import ThreadPoolExecutor
@@ -768,6 +846,8 @@ def _run_job(job):
         if meta["is_live"]:
             raise RuntimeError("This link is a live stream, so it would never finish downloading. Open the creator, "
                                "put this link under Setup, and press Start recording instead.")
+        if meta["duration"] and (o["range_start"] or 0) >= meta["duration"]:       # said before anything is downloaded
+            raise RuntimeError(OUTSIDE)
         _set(job, title=meta["title"], uploader=meta["uploader"], duration=meta["duration"])
         if not job.get("thumb") and media.save_thumb(d, url=src["url"]):
             _set(job, thumb=True)
@@ -777,7 +857,7 @@ def _run_job(job):
         applog.log("job.fetch_plan", job=str(job.get("id", ""))[:12], span_s=round(span), clips=int(o.get("max_clips") or 6), height=_height(job),
                    whole_mbps=media.whole_speed(), plan="pieces" if pieces else "whole")
         if not pieces:  # shorter video: fetch all of it in the background while the audio is worked on
-            video = fetch.submit(media.download, src["url"], d, _height(job), lambda p: _video_progress(job, p))
+            video = fetch.submit(ctx.bind(media.download), src["url"], d, _height(job), lambda p: _video_progress(job, p))
         audio_file = media.download_audio(src["url"], d, lambda p: _set(job, progress=0.03 + 0.1 * p))
     else:
         pieces, audio_file = False, Path(src["path"])
@@ -798,6 +878,8 @@ def _run_job(job):
     lo = int((o["range_start"] or 0) * 16000)
     hi = min(len(audio), int(o["range_end"] * 16000)) if o["range_end"] else len(audio)
     span = (hi - lo) / 16000
+    if lo >= len(audio):                      # the chosen part starts at or after the end of the video: nothing to read
+        raise RuntimeError(OUTSIDE)
     db = media.loudness_per_second(audio[lo:hi])
 
     vlock, vstate = threading.Lock(), {}
@@ -883,7 +965,7 @@ def _run_job(job):
     if up or (src["type"] == "url" and config.YT_TRANSCRIPT and media.is_youtube(src["url"])):
         if not up:
             try:
-                yt = media.youtube_words(src["url"], lambda w: _covers(w, lo / 16000, hi / 16000), prefer=media.caption_choice(o.get("captions")))
+                yt = youtube_words_patiently(job, src["url"], lambda w: _covers(w, lo / 16000, hi / 16000), media.caption_choice(o.get("captions")))
             except media.CaptionsUnavailable:
                 raise                                  # a language our own speech model cannot read: say so, do not make clips from nonsense
             except Exception:  # noqa: BLE001 - no transcript to borrow: ours is written as usual
@@ -1013,7 +1095,7 @@ def _worker(quick_only=False):
         if kind == "fn":
             try:
                 a()
-            except Exception:  # noqa: BLE001
+            except (Exception, ctx.Stopped):  # noqa: BLE001
                 traceback.print_exc()
             continue
         job = _jobs.get(a)
@@ -1026,6 +1108,8 @@ def _worker(quick_only=False):
             _q.done()
             continue
         token = ctx._uid.set(job["user"])  # everything this job does runs as its owner
+        sc = scope_for(job["id"])
+        stoken = ctx._scope.set(sc)        # ...and for its Stop button (cancel() reaches it through _scopes)
         try:
             if kind == "job":
                 _run_job(job)
@@ -1044,8 +1128,12 @@ def _worker(quick_only=False):
                                 fn(job, clip)
                             except Exception:  # noqa: BLE001
                                 traceback.print_exc()
-        except Exception as e:  # noqa: BLE001
+        except (Exception, ctx.Stopped) as e:  # noqa: BLE001
             stopped = isinstance(e, Cancelled)
+            if kind == "job":
+                sc.stop(job.get("cancel_reason"))                 # whatever the video still has running (a whole-video download, a cut) ends with it
+            if stopped and _closing:                               # the server is closing: the video is picked up again on the next start
+                continue
             if not stopped:
                 (Path(job["dir"]) / "error.log").write_text(traceback.format_exc(), encoding="utf-8")
                 applog.error("job.failed", e, job=str(job.get("id", ""))[:12], title=job.get("title"))
@@ -1056,10 +1144,12 @@ def _worker(quick_only=False):
                     if c.get("status") in ("queued", "rendering"):
                         c.update(status="error", error="The video stopped before this clip was made.")
                 job.pop("cancel", None)
+                job.pop("cancel_at", None)
                 _set(job, status="error", error=str(e) if stopped else safe.friendly(e), stage="Stopped",
                      needs_subtitles=isinstance(e, media.CaptionsUnavailable))
                 creators.log(job["creator"], f"Video failed: {safe.friendly(e)[:200]}")
         finally:
+            ctx._scope.reset(stoken)
             ctx._uid.reset(token)
             if kind == "job":
                 _q.done()

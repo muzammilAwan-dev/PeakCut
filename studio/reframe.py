@@ -11,6 +11,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from . import proc
+
 STEP = 0.5            # seconds between looks
 MIN_SHARE = 0.3       # fewer faces than this share of the looks: do not reframe
 DEADBAND = 0.12       # the face may wander this share of the window's width before the window moves
@@ -82,8 +84,8 @@ def look(src: Path, start: float, duration: float, src_w: int, src_h: int):
     try:
         # one small picture per look, made by ffmpeg (it already reads every format we accept)
         scale = 640 / src_w if src_w > 640 else 1.0
-        subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{start:.2f}", "-t", f"{duration:.2f}", "-i", str(src), "-an",
-                        "-vf", f"fps={1 / STEP},scale=iw*{scale:.4f}:-2", "-q:v", "4", str(tmp / "f%04d.jpg")], check=True, timeout=300)
+        proc.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{start:.2f}", "-t", f"{duration:.2f}", "-i", str(src), "-an",
+                  "-vf", f"fps={1 / STEP},scale=iw*{scale:.4f}:-2", "-q:v", "4", str(tmp / "f%04d.jpg")], check=True, timeout=300)
         for i, f in enumerate(sorted(tmp.glob("f*.jpg"))):
             img = cv2.imread(str(f), cv2.IMREAD_GRAYSCALE)
             if img is None:

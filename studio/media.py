@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-from . import applog, config, potoken, ytaccess
+from . import applog, config, ctx, potoken, proc, ytaccess
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -104,8 +104,7 @@ def site_allowed(url: str) -> bool:
 
 def run(cmd, cwd=None, timeout=3600):
     try:
-        p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", creationflags=NO_WINDOW, timeout=timeout)
+        p = proc.run(cmd, cwd=cwd, timeout=timeout)
     except subprocess.TimeoutExpired:
         raise RuntimeError(f"{Path(str(cmd[0])).name} took too long and was stopped.")
     if p.returncode != 0:
@@ -126,6 +125,23 @@ def _ydl(opts):
     return yt_dlp.YoutubeDL({"noplaylist": True, "quiet": True, "no_warnings": True, "logger": _Quiet(),
                              "extract_flat": "in_playlist", "playlistend": 1, "socket_timeout": 20,
                              "concurrent_fragment_downloads": 4, **ytaccess.opts(), **potoken.opts(), **opts})
+
+
+def _stop_hook(_d=None):
+    """Handed to yt-dlp as a progress hook: when the video was stopped, raising this ends the download within a moment."""
+    if ctx.stopped():
+        from yt_dlp.utils import DownloadCancelled
+        raise DownloadCancelled("Stopped")
+
+
+@contextlib.contextmanager
+def _stop_aware():
+    """Around a yt-dlp call: whatever yt-dlp made of the cancel (it may wrap it in its own error), the caller gets ctx.Stopped."""
+    try:
+        yield
+    except Exception:
+        ctx.check()
+        raise
 
 
 def _retry_with_sign_in(fn):
@@ -176,7 +192,7 @@ class CaptionsUnavailable(RuntimeError):
         what = f"You chose {name} captions" if chosen else f"This video is in {name}"
         super().__init__(
             (f"YouTube is limiting caption downloads right now. {what}, and ViralCut's own speech model cannot read {name} yet, "
-             "so it stops here instead of making clips from wrong words. Try again in a few minutes.") if blocked else
+             "so it stops here instead of making clips from wrong words. Try again in a few minutes, or add subtitles yourself.") if blocked else
             (f"{what}, but this video has no captions in {name} on YouTube, and ViralCut's own speech model reads English only for now, "
              "so it cannot make clips from it."))
 
@@ -184,8 +200,10 @@ class CaptionsUnavailable(RuntimeError):
 OWN_LANGS = ("en",)                     # languages ViralCut's own speech model can write
 LANGUAGE_NAMES = {"hi": "Hindi", "ur": "Urdu", "pa": "Punjabi", "bn": "Bengali", "ta": "Tamil", "te": "Telugu", "ar": "Arabic", "es": "Spanish",
                   "fr": "French", "de": "German", "pt": "Portuguese", "ru": "Russian", "id": "Indonesian", "tr": "Turkish", "ja": "Japanese", "ko": "Korean"}
-SUBS_WAITS = (4, 12, 30)                # seconds to wait before each new try when YouTube answers "too many requests" for subtitles
-_sleep = time.sleep
+SUBS_WAITS = (3, 8)                     # seconds to wait before each new try when YouTube answers "too many requests" for subtitles (short: if it is a refusal and not a rush, waiting does not help; the other ways below are tried next)
+CAPTION_CLIENTS = ("web", "mweb", "tv", "android_vr", "web_embedded")     # the ways YouTube is asked for the same subtitle track when the first refuses (each client gets its own signed address; only "web" is known to ask for a PO token for subtitles)
+_REFUSAL = re.compile(r"429|too many|403|forbidden|timed out|timeout|50[234]|connection", re.I)
+_sleep = ctx.sleep                      # a stop ends the wait at once
 CAPTION_KEEP_DAYS = 30
 
 
@@ -239,11 +257,12 @@ def _open_track(ydl, track_url: str, as_browser):
     return ydl.urlopen(Request(track_url, extensions={"impersonate": as_browser}))
 
 
-def _download_track(ydl, track_url: str) -> bytes:
+def _download_track(ydl, track_url: str, waits=None) -> bytes:
     """One subtitle file. YouTube often answers 429 ("too many requests") for subtitles, which passes if we wait: try again after
     a few seconds, a little longer each time, then give up and let the caller move on."""
+    waits = SUBS_WAITS if waits is None else waits
     last, as_browser = None, _chrome_like(ydl)
-    for n, wait in enumerate((0,) + SUBS_WAITS):
+    for n, wait in enumerate((0,) + tuple(waits)):
         if wait:
             _sleep(wait)
         try:
@@ -256,10 +275,50 @@ def _download_track(ydl, track_url: str) -> bytes:
                 return _open_track(ydl, track_url, None).read(40_000_000)
         except Exception as e:  # noqa: BLE001
             last = e
-            if not re.search(r"429|too many|timed out|timeout|50[234]|connection", str(e), re.I) or n >= len(SUBS_WAITS):
+            if not _REFUSAL.search(str(e)) or n >= len(waits):
                 break
-            applog.log("youtube.captions.retry", "warning", attempt=n + 1, why=str(e)[:120], next_wait_s=SUBS_WAITS[n])
+            applog.log("youtube.captions.retry", "warning", attempt=n + 1, why=str(e)[:120], next_wait_s=waits[n])
     raise last
+
+
+def _same_track_names(key: str):
+    """The names one subtitle track can have in another client's list: "hi-orig" is also listed as plain "hi" (the same address)."""
+    return [key] + ([key[:-5]] if key.endswith("-orig") else [])
+
+
+def _other_ways(url: str, kind: str, key: str):
+    """The subtitle track that would not download, asked for again through the other ways YouTube offers it: each client gets its own
+    signed address, and the old "web" one is the one that needs a PO token for subtitles. If that fails too and the owner allowed the
+    browser sign-in, everything is tried once more signed in. Returns the words, or None."""
+    import json
+    for turn in (0, 1):
+        for client in CAPTION_CLIENTS:
+            ctx.check()
+            try:
+                args = {"extractor_args": {"youtube": {"player_client": [client]}}}
+                with _stop_aware(), _youtube_guard(url), _ydl(args) as y2:
+                    i2 = y2.extract_info(url, download=False)
+                    group = (i2.get("subtitles") if kind == "manual" else i2.get("automatic_captions")) or {}
+                    track = None
+                    for name in _same_track_names(key):
+                        track = next((f for f in group.get(name) or [] if f.get("ext") == "json3" and f.get("url")
+                                      and (name == key or "tlang=" not in f["url"])), None)     # the plain name only when it is not a machine translation
+                        if track:
+                            break
+                    if not track:
+                        applog.log("youtube.captions.other_way", "info", client=client, signed_in=bool(turn), result="no such track")
+                        continue
+                    words = _caption_words(json.loads(_download_track(y2, track["url"], waits=())))
+                if words:
+                    applog.log("youtube.captions.other_way", client=client, signed_in=bool(turn), result="ok", words=len(words))
+                    return words
+                applog.log("youtube.captions.other_way", "info", client=client, signed_in=bool(turn), result="empty")
+            except Exception as e:  # noqa: BLE001 - this way did not work: the next
+                applog.log("youtube.captions.other_way", "warning", client=client, signed_in=bool(turn), result=str(e)[:160])
+        if turn or not (ytaccess.configured() and not ytaccess.state()["in_use"] and ytaccess.activate()):
+            break
+        applog.log("youtube.retry", "info", how=ytaccess.state()["using"], function="captions")
+    return None
 
 
 CAPTION_CHOICES = ("en", "hi", "spoken")        # which language to read: English, Hindi or Urdu, or whatever YouTube says is spoken
@@ -346,10 +405,14 @@ def youtube_words(url: str, covers=None, prefer: str = "spoken"):
                     continue
                 try:
                     words = _caption_words(json.loads(_download_track(ydl, track["url"])))
-                except Exception as e:  # noqa: BLE001 - this kind would not download (often a 429 for subtitles): try the next
-                    failed = True
-                    applog.log("youtube.captions.skip", "warning", kind=kind, lang=k, why=str(e)[:200])
-                    continue
+                except Exception as e:  # noqa: BLE001 - this kind would not download (often a 429 for subtitles): the other ways, then the next kind
+                    words = None
+                    applog.log("youtube.captions.skip", "warning", kind=kind, lang=k, why=str(e)[:200], client=track.get("__yt_dlp_client", ""))
+                    if _REFUSAL.search(str(e)):
+                        words = _other_ways(url, kind, k)
+                    if not words:
+                        failed = True
+                        continue
                 if words and vid:
                     _caption_put(vid, kind, k, words)
             if words and (covers is None or covers(words)):
@@ -468,11 +531,12 @@ def save_thumb(job_dir: Path, url: str = "", video: Path = None) -> bool:
 def download_audio(url: str, job_dir: Path, on_progress=None) -> Path:
     """Audio only: a few seconds even for long videos, and all the AI needs to pick clips."""
     def hook(d):
+        _stop_hook()
         total = d.get("total_bytes") or d.get("total_bytes_estimate")
         if on_progress and d.get("status") == "downloading" and total:
             on_progress(d.get("downloaded_bytes", 0) / total)
 
-    with _youtube_guard(url), _ydl({"format": "ba[ext=m4a]/ba/worst", "outtmpl": str(job_dir / "audio_src.%(ext)s"),
+    with _stop_aware(), _youtube_guard(url), _ydl({"format": "ba[ext=m4a]/ba/worst", "outtmpl": str(job_dir / "audio_src.%(ext)s"),
                "progress_hooks": [hook]}) as ydl:
         ydl.download([url])
     return _biggest(job_dir, "audio_src")
@@ -496,10 +560,11 @@ def download(url: str, job_dir: Path, height=720, on_progress=None) -> Path:
     best = [0.0]
 
     def hook(d):
+        _stop_hook()
         best[0] = progress_fraction(d, best[0])
         if on_progress:
             on_progress(best[0])
-    with _youtube_guard(url), _ydl({"format": _video_format(height), "merge_output_format": "mp4", "progress_hooks": [hook],
+    with _stop_aware(), _youtube_guard(url), _ydl({"format": _video_format(height), "merge_output_format": "mp4", "progress_hooks": [hook],
                                     "outtmpl": str(job_dir / "source.%(ext)s")}) as ydl:
         t0 = time.time()
         ydl.download([url])
@@ -513,7 +578,7 @@ def download_section(url: str, out_dir: Path, stem: str, start: float, end: floa
     """Just one stretch of the video. The cut lands on a keyframe, so find_offset() pins the true start."""
     from yt_dlp.utils import download_range_func
     out_dir.mkdir(parents=True, exist_ok=True)
-    with _youtube_guard(url), _ydl({"format": _video_format(height), "merge_output_format": "mp4",
+    with _stop_aware(), _youtube_guard(url), _ydl({"format": _video_format(height), "merge_output_format": "mp4", "progress_hooks": [_stop_hook],
                "outtmpl": str(out_dir / (stem + ".%(ext)s")),
                "download_ranges": download_range_func(None, [(max(0.0, start), end)])}) as ydl:
         t0 = time.time()
@@ -584,8 +649,8 @@ def extract_audio(src: Path, wav: Path):
 
 def audio_window(path: Path, start: float, dur: float) -> np.ndarray:
     """Just `dur` seconds of the sound of a file, from `start` seconds in (16 kHz, mono)."""
-    p = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{max(0.0, start):.2f}", "-t", f"{max(1.0, dur):.2f}", "-i", str(path), "-vn", "-ac", "1",
-                        "-ar", "16000", "-f", "s16le", "-"], capture_output=True, creationflags=NO_WINDOW, timeout=600)
+    p = proc.run(["ffmpeg", "-v", "error", "-ss", f"{max(0.0, start):.2f}", "-t", f"{max(1.0, dur):.2f}", "-i", str(path), "-vn", "-ac", "1",
+                  "-ar", "16000", "-f", "s16le", "-"], timeout=600, text=False)
     if p.returncode != 0:
         raise RuntimeError(f"ffmpeg failed: {p.stderr[-800:].decode('utf-8', 'replace')}")
     return np.frombuffer(p.stdout, dtype=np.int16)

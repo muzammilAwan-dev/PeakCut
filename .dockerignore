@@ -7,3 +7,15 @@ tests
 **/__pycache__
 *.bat
 *.md
+tools
+extension
+docs
+deploy
+bin
+.venv
+venv
+*.pyc
+*.log
+.ruff_cache
+claude-pack
+unpacked

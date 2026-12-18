@@ -7,7 +7,7 @@ import time
 
 import numpy as np
 
-from . import ai, applog, config, jsoncheck, llmcache, roman, trace, usage
+from . import ai, applog, config, ctx, jsoncheck, llmcache, roman, trace, usage
 
 WINDOW_SEC, OVERLAP_SEC = 15 * 60, 60
 
@@ -271,7 +271,7 @@ def ask_ai(prompt, schema=None, purpose="AI call"):
                 last = e
                 trace.exchange(purpose, prompt, None, model, 0, 0, error=str(e)[:300])
                 if "HTTP 429" in str(e) or "HTTP 5" in str(e):
-                    time.sleep(4 * (attempt + 1))
+                    ctx.sleep(4 * (attempt + 1))
                     continue
                 break
     raise RuntimeError(f"The AI did not answer: {last}")
@@ -711,7 +711,7 @@ def _fix_caption_words(words: list, title: str = "") -> list:
         except Exception:
             if attempt:
                 return words
-            time.sleep(2.5)
+            ctx.sleep(2.5)
     if not isinstance(out, list) or len(out) != len(words):
         return words
     fixed = []
