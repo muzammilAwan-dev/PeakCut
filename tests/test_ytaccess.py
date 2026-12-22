@@ -144,8 +144,8 @@ log = (DATA / "logs" / "viralcut.log").read_text(encoding="utf-8")
 check("the log says a sign-in arrived but never what it was", ("youtube.cookies.received" in log, "abcdef" not in log, "__Secure-1PSID" not in log), (True, True, True))
 
 # ---- the reachability check and plain error text
-check("colour codes are removed from yt-dlp errors", safe.friendly("\x1b[0;31mERROR:\x1b[0m [youtube] x: This video is unavailable"), "ERROR: [youtube] x: This video is unavailable")
-check("and the form where the escape was lost", safe.friendly("[0;31mERROR:[0m boom"), "ERROR: boom")
+check("colour codes are removed from yt-dlp errors", safe.friendly("\x1b[0;31mERROR:\x1b[0m [youtube] x: This video is unavailable"), "This video is unavailable")        # the colour codes and the developer prefix are gone
+check("and the form where the escape was lost", safe.friendly("[0;31mERROR:[0m boom"), "boom")
 seen = []
 def gone_then_ok(url):
     seen.append(url[-11:])

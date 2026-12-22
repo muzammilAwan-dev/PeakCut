@@ -124,7 +124,10 @@ def _ydl(opts):
     # a channel or playlist link is answered as "a list" straight away, never walked video by video
     return yt_dlp.YoutubeDL({"noplaylist": True, "quiet": True, "no_warnings": True, "logger": _Quiet(),
                              "extract_flat": "in_playlist", "playlistend": 1, "socket_timeout": 20,
-                             "concurrent_fragment_downloads": 4, **ytaccess.opts(), **potoken.opts(), **opts})
+                             "concurrent_fragment_downloads": 4,
+                             # Windows can briefly lock a just-finished file (antivirus, OneDrive): "[WinError 5] Access is
+                             # denied" on the rename. yt-dlp waits and tries again, up to this many times (default 3).
+                             "file_access_retries": 10, **ytaccess.opts(), **potoken.opts(), **opts})
 
 
 def _stop_hook(_d=None):

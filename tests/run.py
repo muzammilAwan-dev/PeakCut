@@ -83,6 +83,7 @@ def main() -> int:
                 ("Clip player: own controls, keyboard, slider", ["tests/test_player.py"]),
                 ("Stop really stops: programs, downloads, waits, speech-to-text, the page", ["tests/test_stop.py"]),
                 ("Audit fixes (rev31): NaN/Infinity, odd numbers, part past the end, odd ids", ["tests/test_audit.py"]),
+                ("Fixes taken over from the original project (rev32): email header, Google link, download errors, file locks", ["tests/test_upstream_fixes.py"]),
                 ("YouTube captions refused: other ways, patient waiting, Stop", ["tests/test_captionways.py"]),
                 ("Portable launcher: free port, ready check, plain-words failures", ["tests/test_launch.py"]),
                 ("Hinglish captions: Hindi in Roman letters, English words as English", ["tests/test_hinglish.py"]),
